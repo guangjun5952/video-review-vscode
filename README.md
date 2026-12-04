@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/guangjun5952/video-review-vscode/main/media/icon.png" width="112" height="112" alt="Video Review for AI" />
+<img src="media/icon.png" width="112" height="112" alt="Video Review for AI" />
 
 # Video Review for AI
 
@@ -22,7 +22,7 @@
 **Video Review for AI** 把整个审片台直接搬进 VS Code：点击视频文件即可有声播放、暂停画圈、写下精准时间点或全局意见，点一下就能把带**时间戳、参考帧号、坐标描述与高清标注截图路径**的 Markdown 提示词复制到剪贴板，直接粘给 AI 返修。
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/guangjun5952/video-review-vscode/main/docs/demo.gif" width="100%" alt="Video Review for AI 实操演示：播放、画面标注、提交评论、复制提示词与一键清空撤销" />
+  <img src="docs/demo.gif" width="100%" alt="Video Review for AI 实操演示：播放、画面标注、提交评论、复制提示词与一键清空撤销" />
   <br />
   <sub>实际操作演示：播放暂停 → 画面方框/箭头标注 → 提交意见生成时间线节点 → 一键复制给 AI → 一键清空与撤销</sub>
 </div>
@@ -54,7 +54,7 @@ code --install-extension guangjun.video-review-ai
 
 VS Code 内置的开源 Electron 内核默认无法解码 MP4 / MOV 中的 AAC 音轨（常见「有画面没声音」）。插件会自动调用本机 FFmpeg 提取伴随音轨（3 分钟内用无损 PCM WAV，超过 3 分钟自动切轻量 Opus WebM）同步播放。
 
-<img src="https://raw.githubusercontent.com/guangjun5952/video-review-vscode/main/docs/preview-main.png" width="100%" alt="审片主界面：有声伴随音轨、全局意见、时间线节点与区间条" />
+<img src="docs/preview-main.png" width="100%" alt="审片主界面：有声伴随音轨、全局意见、时间线节点与区间条" />
 
 - **🌐 全局修改意见**（按 `G` 切换）：记录整条视频的统一要求（如整体音量、全局字幕字号、配色基调），置顶展示并在导出提示词时优先列出。
 - **⏱ 时间点 / 时间区间意见**（`I` / `O` 设区间）：支持逐帧步进（`←` / `→`）精准定位到单帧，时间线上以琥珀金圆点与区间条直观呈现。
@@ -66,7 +66,7 @@ VS Code 内置的开源 Electron 内核默认无法解码 MP4 / MOV 中的 AAC �
 
 按 `D`（或点击「画面标注」）呼出悬浮工具栏，支持 **自由画笔、方框、圆圈、箭头、坐标标点** 与五色切换。
 
-<img src="https://raw.githubusercontent.com/guangjun5952/video-review-vscode/main/docs/preview-annotate.png" width="100%" alt="画面矢量标注模式" />
+<img src="docs/preview-annotate.png" width="100%" alt="画面矢量标注模式" />
 
 提交评论后，插件会自动把当前视频帧和你的圈画合成一张高清 PNG 参考图存到本地，并把图片绝对路径自动写入提示词——**多模态 AI（如 Claude Code、Codex、Cursor 等）可以直接读图看懂你圈的是哪里**。
 
@@ -76,7 +76,7 @@ VS Code 内置的开源 Electron 内核默认无法解码 MP4 / MOV 中的 AAC �
 
 点击右下角 **「复制修改意见」**（`⌘ + Shift + C`）或 **「预览」**，即可得到按「全局意见 → 分时间点意见」排好序的结构化 Markdown，直接粘贴给 AI 执行返修：
 
-<img src="https://raw.githubusercontent.com/guangjun5952/video-review-vscode/main/docs/preview-prompt.png" width="100%" alt="结构化 AI 提示词预览弹窗" />
+<img src="docs/preview-prompt.png" width="100%" alt="结构化 AI 提示词预览弹窗" />
 
 <details>
 <summary>展开查看生成的提示词示例</summary>
