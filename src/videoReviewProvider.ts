@@ -126,8 +126,8 @@ export class VideoReviewEditorProvider
 
       let audioSrc: string | null = null;
       if (result.status === 'ready' && result.audioFilePath) {
-        const audioUri = vscode.Uri.file(result.audioFilePath);
-        audioSrc = `${webviewPanel.webview.asWebviewUri(audioUri).toString()}?v=${mtimeMs}-${seq}`;
+        const audioUri = vscode.Uri.joinPath(audioCacheUri, path.basename(result.audioFilePath));
+        audioSrc = webviewPanel.webview.asWebviewUri(audioUri).toString();
       }
 
       webviewPanel.webview.postMessage({
@@ -156,6 +156,11 @@ export class VideoReviewEditorProvider
         }
       }
 
+      const extensionVersion =
+        typeof this.context.extension?.packageJSON?.version === 'string'
+          ? this.context.extension.packageJSON.version
+          : '';
+
       webviewPanel.webview.postMessage({
         type: 'init',
         payload: {
@@ -165,6 +170,7 @@ export class VideoReviewEditorProvider
           relativePath: workspaceRelativePath,
           fileSize,
           mtimeMs,
+          extensionVersion,
           session: saved,
           annotatedWebviewUrls,
           config,
@@ -273,6 +279,30 @@ export class VideoReviewEditorProvider
         }
         case 'reloadVideo': {
           triggerVideoReload('manual');
+          break;
+        }
+        case 'retryAudio': {
+          const { fileSize, mtimeMs } = buildVideoPayload(false);
+          void extractAndPushAudio(mtimeMs, fileSize);
+          break;
+        }
+        case 'cleanupAnnotatedFrames': {
+          const paths = Array.isArray(message.payload?.filePaths)
+            ? (message.payload.filePaths as unknown[]).filter(
+                (p): p is string => typeof p === 'string' && p.length > 0
+              )
+            : [];
+          for (const targetPath of paths) {
+            if (targetPath.startsWith(annotatedFramesDir)) {
+              try {
+                if (fs.existsSync(targetPath)) {
+                  fs.unlinkSync(targetPath);
+                }
+              } catch {
+                // ignore
+              }
+            }
+          }
           break;
         }
         case 'exportMarkdown': {
@@ -526,6 +556,10 @@ export class VideoReviewEditorProvider
         <span id="updateBadge" class="update-badge hidden">视频已更新</span>
       </div>
       <div class="topbar-right">
+        <button id="btnClearAll" class="icon-btn clear-all-btn hidden" title="一键清空全部评论与时间线节点（清空后支持 6 秒内撤销）">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M5.5 1.5h5l.6 1.5H14v1.5H2V3h2.9l.6-1.5zM3.5 5.5h9l-.75 8.15A1.2 1.2 0 0 1 10.56 14.75H5.44a1.2 1.2 0 0 1-1.19-1.1L3.5 5.5z"/></svg>
+          <span id="btnClearAllLabel">一键清空</span>
+        </button>
         <button id="btnReloadVideo" class="icon-btn" title="重新加载视频文件（AI 重新导出后点此刷新）">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M13.45 2.55A7 7 0 1 0 14.93 9h-1.54a5.5 5.5 0 1 1-1.02-4.61L10 6.75h5v-5l-1.55 1.55z"/></svg>
           <span>刷新视频</span>
@@ -545,7 +579,10 @@ export class VideoReviewEditorProvider
             <button data-action="revealInOS">在访达中显示视频</button>
             <div class="menu-divider"></div>
             <button data-action="showShortcuts">快捷键一览 (?)</button>
-            <button data-action="clearAll" class="danger-item">清空全部评论</button>
+            <button data-action="clearResolved">仅清空已解决节点</button>
+            <button data-action="clearAll" class="danger-item">一键清空全部节点</button>
+            <div class="menu-divider"></div>
+            <div id="extVersionLabel" class="menu-version">Video Review</div>
           </div>
         </div>
       </div>
@@ -693,6 +730,12 @@ export class VideoReviewEditorProvider
             <button class="filter-tab" data-filter="all">全部</button>
             <button class="filter-tab" data-filter="resolved">已解决</button>
           </div>
+        </div>
+
+        <!-- Undo Clear Banner -->
+        <div id="undoClearBanner" class="undo-banner hidden">
+          <span id="undoClearText">已清空全部评论与时间线节点</span>
+          <button id="btnUndoClear" class="undo-btn">撤销</button>
         </div>
 
         <!-- Comments List -->

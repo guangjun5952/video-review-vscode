@@ -134,6 +134,17 @@ body {
   color: var(--text-muted);
 }
 
+.audio-pill.clickable {
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.audio-pill.clickable:hover {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: rgba(245, 158, 11, 0.6);
+  color: #fff;
+}
+
 .update-badge {
   font-size: 11px;
   font-weight: 500;
@@ -182,6 +193,41 @@ body {
 .icon-btn:hover {
   background: rgba(255, 255, 255, 0.07);
   color: var(--text-primary);
+}
+
+.clear-all-btn {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.28);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.clear-all-btn:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fff;
+}
+
+.clear-all-btn.attention {
+  animation: clearBtnPulse 1.4s ease-in-out 3;
+}
+
+@keyframes clearBtnPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.35);
+    background: rgba(239, 68, 68, 0.24);
+  }
+}
+
+.menu-version {
+  padding: 4px 10px 3px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  user-select: none;
 }
 
 /* Dropdown */
@@ -965,6 +1011,60 @@ body {
   color: var(--text-muted);
 }
 
+/* Undo Clear Banner */
+.undo-banner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.32);
+  color: #fde68a;
+  font-size: 12px;
+  animation: fadeSlideIn 0.2s ease;
+}
+
+.undo-btn {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  background: rgba(245, 158, 11, 0.24);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.undo-btn:hover {
+  background: rgba(245, 158, 11, 0.45);
+  border-color: #fde68a;
+}
+
+.empty-clear-btn {
+  margin-top: 10px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(239, 68, 68, 0.38);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.empty-clear-btn:hover {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(239, 68, 68, 0.65);
+  color: #fff;
+}
+
 /* Comment List */
 .comment-list {
   flex: 1;
@@ -1441,7 +1541,7 @@ body {
 .layout-bottom .review-pane {
   display: grid;
   grid-template-columns: 1fr 360px;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto auto 1fr auto;
 }
 
 .layout-bottom .review-header {
@@ -1449,15 +1549,21 @@ body {
   grid-row: 1 / 2;
 }
 
+.layout-bottom .undo-banner {
+  grid-column: 1 / 2;
+  grid-row: 2 / 3;
+  border-right: 1px solid var(--border-subtle);
+}
+
 .layout-bottom .comment-list {
   grid-column: 1 / 2;
-  grid-row: 2 / 4;
+  grid-row: 3 / 5;
   border-right: 1px solid var(--border-subtle);
 }
 
 .layout-bottom .composer {
   grid-column: 2 / 3;
-  grid-row: 1 / 3;
+  grid-row: 1 / 4;
   border-top: none;
 }
 
@@ -1467,7 +1573,7 @@ body {
 
 .layout-bottom .export-bar {
   grid-column: 2 / 3;
-  grid-row: 3 / 4;
+  grid-row: 4 / 5;
 }
 
 /* Export Bar */

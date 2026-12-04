@@ -19,7 +19,7 @@ export interface AudioSidecarResult {
 }
 
 const MAX_CACHE_FILES = 30;
-const WAV_DURATION_THRESHOLD_SEC = 900; // <= 15 min => lossless PCM WAV (instant & sample-accurate seek)
+const WAV_DURATION_THRESHOLD_SEC = 180; // <= 3 min => lossless PCM WAV (instant & sample-accurate seek); > 3 min => compact Opus WebM
 
 // Codecs reliably decoded by open-source Chromium/Electron without proprietary codecs
 const NATIVE_OPEN_AUDIO_CODECS = new Set([
@@ -289,9 +289,13 @@ export async function prepareAudioSidecar(params: {
         ffmpegBin,
         ffmpegArgs,
         { timeout: 120000, maxBuffer: 4 * 1024 * 1024 },
-        (err) => {
-          if (err) reject(err);
-          else resolve();
+        (err, _stdout, stderr) => {
+          if (err) {
+            const detail = stderr ? stderr.trim().split(/\r?\n/).slice(-3).join(' | ') : '';
+            reject(new Error(detail ? `${err.message}: ${detail}` : err.message));
+          } else {
+            resolve();
+          }
         }
       );
     });

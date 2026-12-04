@@ -50,17 +50,23 @@
   const iconMuted = document.getElementById('iconMuted');
   const volumeSlider = document.getElementById('volumeSlider');
 
+  const btnClearAll = document.getElementById('btnClearAll');
+  const btnClearAllLabel = document.getElementById('btnClearAllLabel');
   const btnReloadVideo = document.getElementById('btnReloadVideo');
   const btnToggleLayout = document.getElementById('btnToggleLayout');
   const layoutLabel = document.getElementById('layoutLabel');
   const btnMore = document.getElementById('btnMore');
   const moreMenu = document.getElementById('moreMenu');
+  const extVersionLabel = document.getElementById('extVersionLabel');
 
   const paneResizer = document.getElementById('paneResizer');
   const reviewPane = document.getElementById('reviewPane');
 
   const commentCountBadge = document.getElementById('commentCountBadge');
   const filterTabs = document.querySelectorAll('.filter-tab');
+  const undoClearBanner = document.getElementById('undoClearBanner');
+  const undoClearText = document.getElementById('undoClearText');
+  const btnUndoClear = document.getElementById('btnUndoClear');
   const commentListEl = document.getElementById('commentList');
 
   const btnScopeTimestamp = document.getElementById('btnScopeTimestamp');
@@ -161,9 +167,17 @@
     // Sidecar audio state
     useSidecarAudio: false,
     sidecarAudioLoaded: false,
+    audioAutoplayBlocked: false,
+    audioError: false,
+    audioPlayInFlight: false,
+    audioCodecLabel: '',
     muted: false,
     volume: 1,
     hasStoredSession: false,
+
+    // One-click clear undo snapshot
+    undoClearSnapshot: null,
+    clearBtnAttentionTimer: null,
   };
 
   // ---- Formatting Helpers ----
@@ -1057,6 +1071,16 @@
     commentCountBadge.textContent =
       openCount > 0 ? `${openCount}/${totalCount}` : String(totalCount);
 
+    // Update topbar one-click clear button visibility
+    if (totalCount > 0) {
+      btnClearAll.classList.remove('hidden');
+      btnClearAllLabel.textContent = `一键清空 (${totalCount})`;
+      btnClearAll.title = `一键清空全部 ${totalCount} 条评论与时间线节点（支持 6 秒内撤销）`;
+    } else {
+      btnClearAll.classList.add('hidden');
+      btnClearAll.classList.remove('attention');
+    }
+
     if (openCount > 0) {
       copyBtnText.textContent = `复制修改意见 (${openCount}条)`;
       btnCopyPrompt.disabled = false;
@@ -1072,12 +1096,14 @@
       let emptyTitle = '还没有修改意见';
       let emptySub =
         '暂停视频直接写时间点意见（按 D 可在画面上圈画/框选/画箭头），或切到「🌐 全局意见」写整片修改要求。';
+      let showClearHistoryBtn = false;
       if (state.filter === 'global') {
         emptyTitle = '还没有全局修改意见';
         emptySub = '点击下方「🌐 全局意见」（或按 G），添加适用于整条视频的统一修改要求。';
       } else if (state.filter === 'open' && totalCount > 0) {
-        emptyTitle = '所有修改意见都已解决 🎉';
-        emptySub = '切换到「全部」或「已解决」可查看历史记录。';
+        emptyTitle = '本轮修改意见已全部解决 🎉';
+        emptySub = '时间线上仍保留历史节点；开始新一轮审片可直接一键清空，或切到「全部 / 已解决」查看。';
+        showClearHistoryBtn = true;
       } else if (state.filter === 'resolved') {
         emptyTitle = '还没有已解决的记录';
         emptySub = 'AI 修改并重新导出视频后，核对完可以点击每条卡片右上角的 ✓ 标记解决。';
@@ -1086,8 +1112,15 @@
         <div class="empty-state">
           <div class="empty-state-title">${emptyTitle}</div>
           <div class="empty-state-sub">${emptySub}</div>
+          ${
+            showClearHistoryBtn
+              ? `<button id="btnEmptyClearAll" class="empty-clear-btn">清空这 ${totalCount} 条历史节点，开始新一轮</button>`
+              : ''
+          }
         </div>
       `;
+      const emptyClearBtn = document.getElementById('btnEmptyClearAll');
+      emptyClearBtn?.addEventListener('click', () => clearComments('all'));
       renderTimelineMarkers();
       renderStagePins();
       renderAnnotations();
@@ -1161,12 +1194,115 @@
   });
 
   // ---- Comment Operations ----
+  function commitPendingUndoCleanup() {
+    const snap = state.undoClearSnapshot;
+    if (!snap) return;
+    if (snap.timer) clearTimeout(snap.timer);
+    if (snap.removedFilePaths.length > 0) {
+      vscode.postMessage({
+        type: 'cleanupAnnotatedFrames',
+        payload: { filePaths: snap.removedFilePaths },
+      });
+    }
+    state.undoClearSnapshot = null;
+    undoClearBanner.classList.add('hidden');
+  }
+
+  function clearComments(mode = 'all') {
+    const targets =
+      mode === 'resolved'
+        ? state.comments.filter((c) => c.resolved)
+        : state.comments;
+
+    if (targets.length === 0) {
+      showCenterToast(mode === 'resolved' ? '当前没有已解决的节点' : '当前没有可清空的节点');
+      return;
+    }
+
+    commitPendingUndoCleanup();
+
+    const removedIds = new Set(targets.map((c) => c.id));
+    const removedFilePaths = targets
+      .map((c) => c.annotatedImagePath)
+      .filter((p) => typeof p === 'string' && p.length > 0);
+
+    const prevComments = state.comments.map((c) => ({ ...c }));
+    const prevMap = new Map(state.annotatedWebviewSrcMap);
+    const prevActiveId = state.activeCommentId;
+
+    const timer = setTimeout(() => {
+      commitPendingUndoCleanup();
+    }, 6000);
+
+    state.undoClearSnapshot = {
+      comments: prevComments,
+      annotatedWebviewSrcMap: prevMap,
+      activeCommentId: prevActiveId,
+      removedFilePaths,
+      timer,
+    };
+
+    state.comments =
+      mode === 'resolved'
+        ? state.comments.filter((c) => !removedIds.has(c.id))
+        : [];
+    for (const id of removedIds) {
+      state.annotatedWebviewSrcMap.delete(id);
+    }
+    if (state.activeCommentId && removedIds.has(state.activeCommentId)) {
+      state.activeCommentId = null;
+    }
+    if (state.editingCommentId && removedIds.has(state.editingCommentId)) {
+      state.editingCommentId = null;
+    }
+
+    if (mode === 'all') {
+      state.draftEndTime = null;
+      state.draftPin = null;
+      state.draftAnnotations = [];
+      state.activeStroke = null;
+      state.isDraftTimeLocked = false;
+      setDrawMode(false);
+      updateComposerMetaUI();
+    }
+
+    const label =
+      mode === 'resolved'
+        ? `已清空 ${targets.length} 条已解决节点`
+        : `已清空 ${targets.length} 条意见与时间线节点`;
+    undoClearText.textContent = label;
+    undoClearBanner.classList.remove('hidden');
+
+    renderComments();
+    scheduleSaveSession();
+    showCenterToast(label);
+  }
+
+  function undoLastClear() {
+    const snap = state.undoClearSnapshot;
+    if (!snap) return;
+    if (snap.timer) clearTimeout(snap.timer);
+    state.comments = snap.comments;
+    state.annotatedWebviewSrcMap = snap.annotatedWebviewSrcMap;
+    state.activeCommentId = snap.activeCommentId;
+    state.undoClearSnapshot = null;
+    undoClearBanner.classList.add('hidden');
+    renderComments();
+    scheduleSaveSession();
+    showCenterToast(`已恢复 ${state.comments.length} 条修改意见`);
+  }
+
+  btnClearAll.addEventListener('click', () => clearComments('all'));
+  btnUndoClear.addEventListener('click', undoLastClear);
+
   function addComment() {
     const text = commentInput.value.trim();
     if (!text) {
       commentInput.focus();
       return;
     }
+
+    commitPendingUndoCleanup();
 
     const isGlobal = state.draftScope === 'global';
     const id = generateId();
@@ -1486,7 +1622,8 @@
     const target = Math.max(0, video.currentTime || 0);
     const maxDur = Number.isFinite(audioTrack.duration) ? audioTrack.duration : Infinity;
     const clamped = Math.min(maxDur, target);
-    if (force || Math.abs((audioTrack.currentTime || 0) - clamped) > 0.09) {
+    const drift = Math.abs((audioTrack.currentTime || 0) - clamped);
+    if ((force && drift > 0.02) || drift > 0.09) {
       try {
         audioTrack.currentTime = clamped;
       } catch {
@@ -1495,15 +1632,50 @@
     }
   }
 
-  function syncAudioPlay() {
-    if (!state.useSidecarAudio || !state.sidecarAudioLoaded) return;
+  function restoreReadyAudioBadge() {
+    if (!state.useSidecarAudio) return;
+    const label = state.audioCodecLabel ? `${state.audioCodecLabel} ` : '';
+    setAudioStatusBadge(`🔊 ${label}音轨已接管`, 'ready');
+    audioStatusPill.title = '已通过本机 FFmpeg 自动提取伴随音轨，解决 VS Code 无声音问题';
+  }
+
+  function syncAudioPlay(forceSeek = false) {
+    if (!state.useSidecarAudio || !state.sidecarAudioLoaded || state.audioError) return;
     applyAudioSettings();
-    syncAudioTime(true);
-    audioTrack.play().catch(() => {});
+    syncAudioTime(forceSeek);
+
+    if (!audioTrack.paused || state.audioPlayInFlight) {
+      return;
+    }
+
+    state.audioPlayInFlight = true;
+    const playPromise = audioTrack.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          state.audioPlayInFlight = false;
+          if (state.audioAutoplayBlocked) {
+            state.audioAutoplayBlocked = false;
+            restoreReadyAudioBadge();
+          }
+        })
+        .catch((err) => {
+          state.audioPlayInFlight = false;
+          if (err && err.name === 'AbortError') {
+            return;
+          }
+          state.audioAutoplayBlocked = true;
+          setAudioStatusBadge('🔇 点击恢复声音', 'warn clickable');
+          audioStatusPill.title = `伴随音轨播放被拦截（${err?.message || err?.name || 'Autoplay'}），点击此处恢复声音`;
+        });
+    } else {
+      state.audioPlayInFlight = false;
+    }
   }
 
   function syncAudioPause() {
     if (!state.useSidecarAudio) return;
+    state.audioPlayInFlight = false;
     audioTrack.pause();
     syncAudioTime(true);
   }
@@ -1517,28 +1689,75 @@
     audioStatusPill.className = `audio-pill${variant ? ` ${variant}` : ''}`;
   }
 
-  audioTrack.addEventListener('canplay', () => {
+  function markSidecarAudioReady() {
     if (!state.useSidecarAudio) return;
     const wasLoaded = state.sidecarAudioLoaded;
     state.sidecarAudioLoaded = true;
+    state.audioError = false;
     applyAudioSettings();
+    if (!state.audioAutoplayBlocked) {
+      restoreReadyAudioBadge();
+    }
     if (!wasLoaded) {
       syncAudioTime(true);
       if (!video.paused) {
-        syncAudioPlay();
+        syncAudioPlay(true);
       }
+    }
+  }
+
+  audioTrack.addEventListener('loadeddata', markSidecarAudioReady);
+  audioTrack.addEventListener('canplay', markSidecarAudioReady);
+
+  audioTrack.addEventListener('error', () => {
+    if (!state.useSidecarAudio) return;
+    state.sidecarAudioLoaded = false;
+    state.audioError = true;
+    const code = audioTrack.error?.code;
+    const codeDesc =
+      code === 1
+        ? '加载中止'
+        : code === 2
+        ? '读取错误'
+        : code === 3
+        ? '解码失败'
+        : code === 4
+        ? '格式不支持或路径不可读'
+        : '未知错误';
+    setAudioStatusBadge('⚠️ 音频加载失败 · 点此重试', 'warn clickable');
+    audioStatusPill.title = `伴随音轨加载失败（${codeDesc}），点击重新提取音频`;
+  });
+
+  audioStatusPill.addEventListener('click', () => {
+    if (state.audioAutoplayBlocked) {
+      state.audioAutoplayBlocked = false;
+      syncAudioPlay(true);
+      return;
+    }
+    if (state.audioError || audioStatusPill.classList.contains('warn')) {
+      setAudioStatusBadge('音频重新解码中…', '');
+      vscode.postMessage({ type: 'retryAudio' });
     }
   });
 
   // ---- Video Controls ----
+  function playMedia() {
+    if (state.drawMode) setDrawMode(false);
+    state.audioAutoplayBlocked = false;
+    syncAudioPlay(true);
+    video.play().catch(() => {});
+  }
+
+  function pauseMedia() {
+    video.pause();
+    syncAudioPause();
+  }
+
   function togglePlay() {
     if (video.paused) {
-      if (state.drawMode) setDrawMode(false);
-      syncAudioPlay();
-      video.play().catch(() => {});
+      playMedia();
     } else {
-      video.pause();
-      syncAudioPause();
+      pauseMedia();
     }
   }
 
@@ -1580,18 +1799,29 @@
     if (!state.isScrubbing) {
       updatePlayheadUI();
       if (!video.paused) {
-        syncAudioTime(false);
+        if (
+          state.useSidecarAudio &&
+          state.sidecarAudioLoaded &&
+          audioTrack.paused &&
+          !state.audioAutoplayBlocked &&
+          !state.audioPlayInFlight &&
+          !state.audioError
+        ) {
+          syncAudioPlay(false);
+        } else {
+          syncAudioTime(false);
+        }
       }
     }
   });
 
   video.addEventListener('play', () => {
     updatePlayButtonUI();
-    syncAudioPlay();
+    syncAudioPlay(false);
   });
 
   video.addEventListener('playing', () => {
-    syncAudioPlay();
+    syncAudioPlay(false);
   });
 
   video.addEventListener('pause', () => {
@@ -1670,7 +1900,7 @@
     state.isScrubbing = false;
     timelineTrack.classList.remove('dragging');
     if (state.wasPlayingBeforeScrub) {
-      video.play().catch(() => {});
+      playMedia();
     }
   });
 
@@ -1788,9 +2018,10 @@
       vscode.postMessage({ type: 'revealInOS' });
     } else if (action === 'showShortcuts') {
       shortcutsModal.classList.remove('hidden');
+    } else if (action === 'clearResolved') {
+      clearComments('resolved');
     } else if (action === 'clearAll') {
-      if (state.comments.length === 0) return;
-      vscode.postMessage({ type: 'confirmClearAll' });
+      clearComments('all');
     }
   });
 
@@ -2049,10 +2280,10 @@
       seekRelative(-2);
     } else if (key === 'k') {
       e.preventDefault();
-      video.pause();
+      pauseMedia();
     } else if (key === 'l') {
       e.preventDefault();
-      video.play().catch(() => {});
+      playMedia();
     } else if (key === 'd' && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       setDrawMode(!state.drawMode);
@@ -2135,6 +2366,11 @@
 
         fileNameEl.textContent = state.fileName;
         fileNameEl.title = state.filePath;
+        if (extVersionLabel) {
+          extVersionLabel.textContent = p.extensionVersion
+            ? `Video Review v${p.extensionVersion}`
+            : 'Video Review';
+        }
 
         const session = p.session || {};
         state.comments = migrateSessionComments(session);
@@ -2197,16 +2433,25 @@
         } else if (p.status === 'ready' && p.audioSrc) {
           state.useSidecarAudio = true;
           state.sidecarAudioLoaded = false;
+          state.audioError = false;
+          state.audioAutoplayBlocked = false;
+          state.audioPlayInFlight = false;
+          state.audioCodecLabel = p.audioCodec ? String(p.audioCodec).toUpperCase() : '';
           audioTrack.pause();
           audioTrack.src = p.audioSrc;
           audioTrack.load();
           applyAudioSettings();
-          const codecLabel = p.audioCodec ? `${String(p.audioCodec).toUpperCase()} ` : '';
-          setAudioStatusBadge(`🔊 ${codecLabel}音轨已接管`, 'ready');
-          audioStatusPill.title = '已通过本机 FFmpeg 自动提取无损伴随音轨，解决 VS Code 无声音问题';
+          if (audioTrack.readyState >= 2) {
+            markSidecarAudioReady();
+          } else {
+            restoreReadyAudioBadge();
+          }
         } else if (p.status === 'native') {
           state.useSidecarAudio = false;
           state.sidecarAudioLoaded = false;
+          state.audioError = false;
+          state.audioAutoplayBlocked = false;
+          state.audioCodecLabel = '';
           audioTrack.pause();
           audioTrack.removeAttribute('src');
           applyAudioSettings();
@@ -2214,6 +2459,9 @@
         } else if (p.status === 'no-audio') {
           state.useSidecarAudio = false;
           state.sidecarAudioLoaded = false;
+          state.audioError = false;
+          state.audioAutoplayBlocked = false;
+          state.audioCodecLabel = '';
           audioTrack.pause();
           applyAudioSettings();
           setAudioStatusBadge('无音轨', 'muted-tag');
@@ -2221,9 +2469,12 @@
         } else if (p.status === 'unavailable' || p.status === 'error') {
           state.useSidecarAudio = false;
           state.sidecarAudioLoaded = false;
+          state.audioError = true;
+          state.audioAutoplayBlocked = false;
+          state.audioCodecLabel = '';
           applyAudioSettings();
-          setAudioStatusBadge('音频解码不可用', 'warn');
-          audioStatusPill.title = p.reason || '伴随音频提取失败';
+          setAudioStatusBadge('⚠️ 音频解码不可用 · 点此重试', 'warn clickable');
+          audioStatusPill.title = p.reason || '伴随音频提取失败，点击重试';
         }
         break;
       }
@@ -2246,6 +2497,14 @@
         state.updateBadgeTimer = setTimeout(() => {
           updateBadgeEl.classList.add('hidden');
         }, 4000);
+
+        if (state.comments.length > 0) {
+          btnClearAll.classList.add('attention');
+          if (state.clearBtnAttentionTimer) clearTimeout(state.clearBtnAttentionTimer);
+          state.clearBtnAttentionTimer = setTimeout(() => {
+            btnClearAll.classList.remove('attention');
+          }, 4500);
+        }
         break;
       }
 
