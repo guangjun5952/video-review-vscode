@@ -1,0 +1,140 @@
+{
+  "name": "video-review-ai",
+  "displayName": "Video Review for AI",
+  "description": "在 VS Code 中审片并按时间点精准记录修改意见，一键复制结构化提示词发给 AI 修改视频。",
+  "version": "1.2.0",
+  "publisher": "guangjun",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "video",
+    "review",
+    "annotation",
+    "ai",
+    "prompt",
+    "timeline",
+    "审片"
+  ],
+  "activationEvents": [
+    "onCustomEditor:videoReview.editor",
+    "onCommand:videoReview.openFile",
+    "onCommand:videoReview.openWithReview"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "videoReview.editor",
+        "displayName": "Video Review (视频审片)",
+        "selector": [
+          { "filenamePattern": "*.mp4" },
+          { "filenamePattern": "*.MP4" },
+          { "filenamePattern": "*.mov" },
+          { "filenamePattern": "*.MOV" },
+          { "filenamePattern": "*.webm" },
+          { "filenamePattern": "*.WEBM" },
+          { "filenamePattern": "*.m4v" },
+          { "filenamePattern": "*.M4V" },
+          { "filenamePattern": "*.mkv" },
+          { "filenamePattern": "*.MKV" },
+          { "filenamePattern": "*.ogg" }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "videoReview.openFile",
+        "title": "Video Review: 打开本地视频审片"
+      },
+      {
+        "command": "videoReview.openWithReview",
+        "title": "用 Video Review 审片"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "videoReview.openWithReview",
+          "when": "resourceExtname =~ /\\.(mp4|mov|webm|m4v|mkv|ogg)$/i",
+          "group": "navigation@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Video Review",
+      "properties": {
+        "videoReview.defaultFps": {
+          "type": "number",
+          "default": 30,
+          "enum": [24, 25, 30, 50, 60],
+          "description": "默认参考帧率（用于逐帧步进与提示词中的帧号计算）"
+        },
+        "videoReview.defaultLayout": {
+          "type": "string",
+          "default": "side",
+          "enum": ["side", "bottom"],
+          "enumDescriptions": [
+            "右侧评论栏（适合宽屏）",
+            "下方评论栏（适合窄屏或宽画面）"
+          ],
+          "description": "默认评论栏位置"
+        },
+        "videoReview.autoPauseOnType": {
+          "type": "boolean",
+          "default": true,
+          "description": "在评论框输入文字时自动暂停视频并锁定时间点"
+        },
+        "videoReview.includeFrameNumber": {
+          "type": "boolean",
+          "default": true,
+          "description": "复制给 AI 的提示词中是否附带参考帧号"
+        },
+        "videoReview.includeAbsolutePath": {
+          "type": "boolean",
+          "default": true,
+          "description": "复制给 AI 的提示词中是否包含视频绝对路径"
+        },
+        "videoReview.includeAnnotatedImage": {
+          "type": "boolean",
+          "default": true,
+          "description": "复制给 AI 的提示词中是否附带画面标注合成截图路径（供多模态 AI 直接看图）"
+        },
+        "videoReview.audioCompatMode": {
+          "type": "string",
+          "default": "auto",
+          "enum": ["auto", "always", "off"],
+          "enumDescriptions": [
+            "自动（推荐）：对 VS Code 内置播放器不支持的 AAC/ALAC 等音轨自动通过本机 FFmpeg 提取无损伴随音轨",
+            "始终启用：所有视频都通过本机 FFmpeg 提取伴随音轨播放",
+            "关闭：仅使用 VS Code 原生音频解码"
+          ],
+          "description": "VS Code 音频兼容模式（解决 VS Code 播放 MP4/MOV 无声音的问题）"
+        },
+        "videoReview.ffmpegPath": {
+          "type": "string",
+          "default": "",
+          "description": "自定义本机 ffmpeg 路径（留空则自动探测 /opt/homebrew/bin/ffmpeg 等）"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap",
+    "watch": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --sourcemap --watch",
+    "typecheck": "tsc --noEmit",
+    "package": "npm run build && vsce package --allow-missing-repository --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  }
+}
