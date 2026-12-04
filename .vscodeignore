@@ -1,6 +1,7 @@
 .vscode/**
 .vscode-test/**
 .gitignore
+docs/**
 src/**
 node_modules/**
 tsconfig.json
