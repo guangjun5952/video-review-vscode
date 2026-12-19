@@ -4,7 +4,7 @@
 
 # Video Review for AI
 
-**在 VS Code 里直接审片、画圈标注、一键复制结构化提示词给 AI 改视频**
+**在 VS Code 或 Codex 桌面端审片，直接在画面上标出哪里要改**
 
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/guangjun.video-review-ai?style=flat-square&color=ef4444&label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=guangjun.video-review-ai)
 [![Installs](https://img.shields.io/visual-studio-marketplace/i/guangjun.video-review-ai?style=flat-square&color=3b82f6&label=Installs)](https://marketplace.visualstudio.com/items?itemName=guangjun.video-review-ai)
@@ -29,7 +29,22 @@
 
 ---
 
-## 安装方式
+## 在 Codex 桌面端审片（macOS）
+
+仓库提供独立的本地插件。需要 Git、Node.js 22 或更新版本和支持插件的 Codex CLI。安装 FFmpeg 后可通过 ffprobe 自动识别参考帧率。
+
+```bash
+git clone https://github.com/guangjun5952/video-review-vscode.git
+cd video-review-vscode
+codex plugin marketplace add "$PWD/codex"
+codex plugin add video-review@guangjun-local
+```
+
+保留克隆目录。在 Codex 本地对话里指定视频并说「打开审片台」。暂停画面、按 D 标注，点「添加评论」，看到「已保存」后回到对话说「按意见改」。推荐使用 H.264 + AAC 的 MP4，声音和画面依赖内置浏览器解码能力。
+
+插件通过本机回环地址提供视频预览，审片记录和截图按视频绝对路径存放在 `~/Library/Application Support/Codex-Video-Review/`。同一路径覆盖视频会沿用旧评论。要区分审片轮次，请为每版导出不同文件名。VS Code 和 Codex 的记录独立保存。
+
+## VS Code 安装方式
 
 ### 方式一：VS Code 插件市场（推荐）
 
@@ -52,7 +67,7 @@ code --install-extension guangjun.video-review-ai
 
 ### 1. 有声审片 + 全局与时间线双轨意见
 
-VS Code 内置的开源 Electron 内核默认无法解码 MP4 / MOV 中的 AAC 音轨（常见「有画面没声音」）。插件会自动调用本机 FFmpeg 提取伴随音轨（3 分钟内用无损 PCM WAV，超过 3 分钟自动切轻量 Opus WebM）同步播放。
+VS Code 内置的开源 Electron 内核默认无法解码 MP4 / MOV 中的 AAC 音轨（常见「有画面没声音」）。插件会自动调用本机 FFmpeg 提取自适应采样率的无损 PCM WAV 伴随音轨（12 分钟内 48kHz，超长视频自动切轻量 24kHz WAV）同步播放，兼容所有版本 FFmpeg 且支持零延迟逐帧定位。
 
 <img src="docs/preview-main.png" width="100%" alt="审片主界面：有声伴随音轨、全局意见、时间线节点与区间条" />
 

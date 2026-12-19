@@ -2428,8 +2428,8 @@
           updatePlayheadUI();
         }
 
-        if (p.status === 'extracting') {
-          setAudioStatusBadge('音频解码中…', '');
+        if (p.status === 'extracting' || p.status === 'retrying') {
+          setAudioStatusBadge(p.status === 'retrying' ? '音频重新解码中…' : '音频解码中…', '');
         } else if (p.status === 'ready' && p.audioSrc) {
           state.useSidecarAudio = true;
           state.sidecarAudioLoaded = false;
@@ -2444,7 +2444,7 @@
           if (audioTrack.readyState >= 2) {
             markSidecarAudioReady();
           } else {
-            restoreReadyAudioBadge();
+            setAudioStatusBadge('音频加载中…', '');
           }
         } else if (p.status === 'native') {
           state.useSidecarAudio = false;

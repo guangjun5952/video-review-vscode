@@ -19,7 +19,7 @@ export interface AudioSidecarResult {
 }
 
 const MAX_CACHE_FILES = 30;
-const WAV_DURATION_THRESHOLD_SEC = 180; // <= 3 min => lossless PCM WAV (instant & sample-accurate seek); > 3 min => compact Opus WebM
+const HIGH_RATE_DURATION_THRESHOLD_SEC = 720; // <= 12 min => 48kHz PCM WAV; > 12 min => 24kHz PCM WAV (universal audio/x-wav, zero WebM/Opus packet & MIME bugs)
 
 // Codecs reliably decoded by open-source Chromium/Electron without proprietary codecs
 const NATIVE_OPEN_AUDIO_CODECS = new Set([
@@ -162,7 +162,11 @@ function pruneCacheDir(cacheDir: string): void {
   try {
     const entries = fs
       .readdirSync(cacheDir)
-      .filter((f) => !f.startsWith('tmp-') && (f.endsWith('.wav') || f.endsWith('.webm')))
+      .filter(
+        (f) =>
+          !f.startsWith('tmp-') &&
+          (f.endsWith('.wav') || f.endsWith('.webm') || f.endsWith('.ogg'))
+      )
       .map((f) => {
         const full = path.join(cacheDir, f);
         try {
@@ -196,8 +200,17 @@ export async function prepareAudioSidecar(params: {
   fileSize: number;
   compatMode: 'auto' | 'always' | 'off';
   customFfmpegPath?: string;
+  forceRebuild?: boolean;
 }): Promise<AudioSidecarResult> {
-  const { videoPath, cacheDir, mtimeMs, fileSize, compatMode, customFfmpegPath } = params;
+  const {
+    videoPath,
+    cacheDir,
+    mtimeMs,
+    fileSize,
+    compatMode,
+    customFfmpegPath,
+    forceRebuild = false,
+  } = params;
 
   if (compatMode === 'off') {
     return { status: 'native' };
@@ -250,19 +263,28 @@ export async function prepareAudioSidecar(params: {
 
   fs.mkdirSync(cacheDir, { recursive: true });
 
-  const useWav = probe.duration <= WAV_DURATION_THRESHOLD_SEC;
-  const ext = useWav ? 'wav' : 'webm';
+  const sampleRate =
+    probe.duration > HIGH_RATE_DURATION_THRESHOLD_SEC ? '24000' : '48000';
+  const ext = 'wav';
   const hash = crypto
     .createHash('sha1')
-    .update(`${videoPath}|${mtimeMs}|${fileSize}|${ext}`)
+    .update(`${videoPath}|${mtimeMs}|${fileSize}|${ext}|${sampleRate}`)
     .digest('hex')
     .slice(0, 16);
 
   const outPath = path.join(cacheDir, `${hash}.${ext}`);
-  if (fs.existsSync(outPath)) {
+  if (forceRebuild && fs.existsSync(outPath)) {
+    try {
+      fs.unlinkSync(outPath);
+    } catch {
+      // ignore unlink error and overwrite via rename
+    }
+  }
+
+  if (!forceRebuild && fs.existsSync(outPath)) {
     try {
       const st = fs.statSync(outPath);
-      if (st.size > 0) {
+      if (st.size > 44) {
         // Touch mtime for LRU
         const now = new Date();
         fs.utimesSync(outPath, now, now);
@@ -279,9 +301,19 @@ export async function prepareAudioSidecar(params: {
   }
 
   const tmpPath = path.join(cacheDir, `tmp-${hash}-${Date.now()}.${ext}`);
-  const ffmpegArgs = useWav
-    ? ['-y', '-i', videoPath, '-vn', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', tmpPath]
-    : ['-y', '-i', videoPath, '-vn', '-c:a', 'libopus', '-b:a', '128k', '-ar', '48000', tmpPath];
+  const ffmpegArgs = [
+    '-y',
+    '-i',
+    videoPath,
+    '-vn',
+    '-c:a',
+    'pcm_s16le',
+    '-ar',
+    sampleRate,
+    '-ac',
+    '2',
+    tmpPath,
+  ];
 
   try {
     await new Promise<void>((resolve, reject) => {

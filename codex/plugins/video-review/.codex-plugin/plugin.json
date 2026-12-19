@@ -1,0 +1,11 @@
+{
+ "name":"video-review","version":"1.0.4","description":"在 Codex 里逐帧审片、圈画标注、记录和读取修改意见。",
+ "author":{"name":"光郡"},"license":"MIT","skills":"./skills/",
+ "interface":{
+  "displayName":"Video Review · 视频审片","shortDescription":"逐帧审片、画面标注与剪辑返修",
+  "longDescription":"在 Codex 内置浏览器打开本地视频。暂停、画框或画箭头，按时间点添加评论。意见自动保存在本机，回到对话即可要求按意见修改。",
+  "developerName":"光郡","category":"Creativity","capabilities":["Read","Write"],
+  "defaultPrompt":["打开刚剪好的视频，我要审片","读取这版视频的审片意见","按未解决的审片意见修改视频"],
+  "brandColor":"#339BFF","composerIcon":"./media/icon.png","logo":"./media/icon.png"
+ }
+}

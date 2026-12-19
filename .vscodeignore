@@ -8,3 +8,5 @@ tsconfig.json
 **/*.map
 *.vsix
 .DS_Store
+
+codex/**

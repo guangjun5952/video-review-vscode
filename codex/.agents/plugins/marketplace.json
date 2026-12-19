@@ -1,0 +1,4 @@
+{
+ "name":"guangjun-local","interface":{"displayName":"光郡的本地插件"},
+ "plugins":[{"name":"video-review","source":{"source":"local","path":"./plugins/video-review"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Creativity"}]
+}

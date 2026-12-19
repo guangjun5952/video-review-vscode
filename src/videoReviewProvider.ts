@@ -101,13 +101,17 @@ export class VideoReviewEditorProvider
     let disposed = false;
     let audioReqSeq = 0;
 
-    const extractAndPushAudio = async (mtimeMs: number, fileSize: number) => {
+    const extractAndPushAudio = async (
+      mtimeMs: number,
+      fileSize: number,
+      forceRebuild = false
+    ) => {
       const seq = ++audioReqSeq;
       const config = this.getConfig();
       if (config.audioCompatMode !== 'off') {
         webviewPanel.webview.postMessage({
           type: 'audioStatus',
-          payload: { status: 'extracting' },
+          payload: { status: forceRebuild ? 'retrying' : 'extracting' },
         });
       }
 
@@ -118,6 +122,7 @@ export class VideoReviewEditorProvider
         fileSize,
         compatMode: config.audioCompatMode,
         customFfmpegPath: config.ffmpegPath,
+        forceRebuild,
       });
 
       if (disposed || seq !== audioReqSeq) {
@@ -127,7 +132,9 @@ export class VideoReviewEditorProvider
       let audioSrc: string | null = null;
       if (result.status === 'ready' && result.audioFilePath) {
         const audioUri = vscode.Uri.joinPath(audioCacheUri, path.basename(result.audioFilePath));
-        audioSrc = webviewPanel.webview.asWebviewUri(audioUri).toString();
+        const baseAudioUri = webviewPanel.webview.asWebviewUri(audioUri).toString();
+        const bust = forceRebuild ? `${mtimeMs}-${Date.now()}` : `${mtimeMs}`;
+        audioSrc = `${baseAudioUri}?v=${encodeURIComponent(bust)}`;
       }
 
       webviewPanel.webview.postMessage({
@@ -282,8 +289,8 @@ export class VideoReviewEditorProvider
           break;
         }
         case 'retryAudio': {
-          const { fileSize, mtimeMs } = buildVideoPayload(false);
-          void extractAndPushAudio(mtimeMs, fileSize);
+          const { fileSize, mtimeMs } = buildVideoPayload(true);
+          void extractAndPushAudio(mtimeMs, fileSize, true);
           break;
         }
         case 'cleanupAnnotatedFrames': {

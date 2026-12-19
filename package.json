@@ -2,7 +2,7 @@
   "name": "video-review-ai",
   "displayName": "Video Review for AI",
   "description": "在 VS Code 中审片并按时间点精准记录修改意见，支持画面标注与有声播放，一键复制结构化提示词发给 AI 修改视频。",
-  "version": "1.3.0",
+  "version": "1.3.2",
   "publisher": "guangjun",
   "author": {
     "name": "Guangjun",
@@ -51,17 +51,39 @@
         "viewType": "videoReview.editor",
         "displayName": "Video Review (视频审片)",
         "selector": [
-          { "filenamePattern": "*.mp4" },
-          { "filenamePattern": "*.MP4" },
-          { "filenamePattern": "*.mov" },
-          { "filenamePattern": "*.MOV" },
-          { "filenamePattern": "*.webm" },
-          { "filenamePattern": "*.WEBM" },
-          { "filenamePattern": "*.m4v" },
-          { "filenamePattern": "*.M4V" },
-          { "filenamePattern": "*.mkv" },
-          { "filenamePattern": "*.MKV" },
-          { "filenamePattern": "*.ogg" }
+          {
+            "filenamePattern": "*.mp4"
+          },
+          {
+            "filenamePattern": "*.MP4"
+          },
+          {
+            "filenamePattern": "*.mov"
+          },
+          {
+            "filenamePattern": "*.MOV"
+          },
+          {
+            "filenamePattern": "*.webm"
+          },
+          {
+            "filenamePattern": "*.WEBM"
+          },
+          {
+            "filenamePattern": "*.m4v"
+          },
+          {
+            "filenamePattern": "*.M4V"
+          },
+          {
+            "filenamePattern": "*.mkv"
+          },
+          {
+            "filenamePattern": "*.MKV"
+          },
+          {
+            "filenamePattern": "*.ogg"
+          }
         ],
         "priority": "default"
       }
@@ -91,13 +113,22 @@
         "videoReview.defaultFps": {
           "type": "number",
           "default": 30,
-          "enum": [24, 25, 30, 50, 60],
+          "enum": [
+            24,
+            25,
+            30,
+            50,
+            60
+          ],
           "description": "默认参考帧率（用于逐帧步进与提示词中的帧号计算）"
         },
         "videoReview.defaultLayout": {
           "type": "string",
           "default": "side",
-          "enum": ["side", "bottom"],
+          "enum": [
+            "side",
+            "bottom"
+          ],
           "enumDescriptions": [
             "右侧评论栏（适合宽屏）",
             "下方评论栏（适合窄屏或宽画面）"
@@ -127,7 +158,11 @@
         "videoReview.audioCompatMode": {
           "type": "string",
           "default": "auto",
-          "enum": ["auto", "always", "off"],
+          "enum": [
+            "auto",
+            "always",
+            "off"
+          ],
           "enumDescriptions": [
             "自动（推荐）：对 VS Code 内置播放器不支持的 AAC/ALAC 等音轨自动通过本机 FFmpeg 提取无损伴随音轨",
             "始终启用：所有视频都通过本机 FFmpeg 提取伴随音轨播放",
