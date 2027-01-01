@@ -1,0 +1,79 @@
+#compareSlot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  white-space: nowrap;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+#compareSlot .icon-btn { height: 24px; padding: 0 5px; gap: 4px; }
+#compareSlot #compareMenuButton { padding: 0 3px; }
+#compareSlot kbd {
+  font: 10px var(--font-mono);
+  padding: 0 3px;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+}
+#compareSlot.ab-ready #compareHold { color: var(--text-primary); }
+#compareSlot.ab-ready #compareHold svg { color: #54a3ff; }
+#compareSlot #compareHold.ab-on { background: var(--accent-blue); color: var(--accent-blue-fg); }
+#compareSlot #compareHold.ab-on svg { color: currentColor; }
+#compareMenu {
+  position: fixed;
+  top: 38px;
+  z-index: 69;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  width: min(306px, calc(100vw - 12px));
+  max-height: calc(100vh - 45px);
+  overflow: auto;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 24px #0005;
+  font-size: 12px;
+  white-space: normal;
+}
+#compareMenu button, #compareShift {
+  color: var(--text-primary);
+  background: var(--bg-input);
+  font: inherit;
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+  padding: 5px 7px;
+  border-radius: var(--radius-sm);
+}
+#compareMenu button { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#compareMenu button:disabled { opacity: .45; cursor: default; }
+#compareMenu button:enabled:hover, #compareMenu #compareAdopt:enabled {
+  color: var(--accent-blue-fg); background: var(--accent-blue);
+}
+#compareMenu small, #compareStatus { font-size: 11px; color: var(--text-secondary); line-height: 1.6; }
+#compareName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#compareOptions { display: grid; gap: 8px; min-width: 0; }
+#compareMenu .ab-head, #compareMenu .ab-track, #compareMenu .ab-footer, #compareMenu .ab-shift {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0;
+}
+#compareMenu .ab-track span { flex-shrink: 0; }
+#compareMenu .ab-track button { flex: 1; text-align: left; }
+#compareMenu .ab-footer, #compareOptions { border-top: 1px solid var(--border-subtle); padding-top: 10px; }
+#compareShift { flex: 1; width: 75px; font-family: var(--font-mono); }
+.ab-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  background: #000;
+}
+.ab-layer span {
+  background: #101a29ed;
+  color: #e5f2ff;
+  padding: 5px 10px;
+  border-left: 3px solid #68afff;
+  position: absolute; left: 10px; top: 10px;
+  font: 11px/1.4 var(--font-mono);
+  border-radius: 4px;
+}
+@media (max-width: 850px) { #compareSlot kbd { display: none; } }
+@media (max-width: 670px) { #compareHold span { display: none; } }

@@ -811,10 +811,15 @@ export class VideoReviewEditorProvider
 
         <!-- Bottom Copy Prompt CTA -->
         <div class="export-bar">
+          <label class="opt-check language-option" title="将内置指令、标签和标注说明切换为英文，保留意见原文和文件路径">
+            <input type="checkbox" id="optEnglish" />
+            <span>英文系统提示词</span>
+          </label>
           <button id="btnPreviewPrompt" class="btn-ghost" title="预览并自定义复制给 AI 的提示词">预览</button>
-          <button id="btnCopyPrompt" class="btn-primary">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M4 2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2zm2-.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V2a.5.5 0 0 0-.5-.5H6zM2 5.5A.5.5 0 0 1 2.5 5H3v1.5h-.5v7a.5.5 0 0 0 .5.5h6v1.5H3a2 2 0 0 1-2-2v-7.5A.5.5 0 0 1 2 5.5z"/></svg>
+          <button id="btnCopyPrompt" class="btn-primary" title="复制修改意见（⌘/Ctrl + Shift + C）" disabled>
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M4 2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2zm2-.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V2a.5.5 0 0 0-.5-.5H6zM2 5.5A.5.5 0 0 1 2.5 5H3v1.5h-.5v7a.5.5 0 0 0 .5.5h6v1.5H3a2 2 0 0 1-2-2v-7.5A.5.5 0 0 1 2 5.5z"/></svg>
             <span id="copyBtnText">复制修改意见</span>
+            <span id="copyCount"></span>
           </button>
         </div>
       </aside>
@@ -828,6 +833,10 @@ export class VideoReviewEditorProvider
           <button id="btnClosePromptModal" class="modal-close">×</button>
         </div>
         <div class="modal-options">
+          <label class="opt-check language-option" title="将内置指令、标签和标注说明切换为英文，保留意见原文和文件路径">
+            <input type="checkbox" id="optEnglishPreview" />
+            <span>英文系统提示词</span>
+          </label>
           <label class="opt-check">
             <input type="checkbox" id="optIncludeResolved" />
             <span>包含已解决项</span>
@@ -890,7 +899,7 @@ export class VideoReviewEditorProvider
           <div class="sc-row"><kbd>I</kbd> / <kbd>O</kbd><span>设定评论入点 / 区间出点</span></div>
           <div class="sc-row"><kbd>Shift + 点击画面</kbd><span>快速在画面上打坐标点</span></div>
           <div class="sc-row"><kbd>⌘ + Enter</kbd><span>提交当前评论</span></div>
-          <div class="sc-row"><kbd>⌘ + Shift + C</kbd><span>一键复制全部修改意见</span></div>
+          <div class="sc-row"><kbd>⌘ + Shift + C</kbd><span>复制原始意见（预览时复制当前版本）</span></div>
           <div class="sc-row"><kbd>R</kbd><span>刷新视频文件（重新渲染后）</span></div>
           <div class="sc-row"><kbd>M</kbd><span>静音切换</span></div>
         </div>

@@ -610,6 +610,7 @@ body {
 }
 
 .timeline-track {
+  touch-action: none;
   position: relative;
   height: 26px;
   display: flex;
@@ -1585,6 +1586,33 @@ body {
   padding: 10px 12px;
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-surface);
+  container-type: inline-size;
+}
+
+.export-bar button {
+  padding: 0 9px;
+  white-space: nowrap;
+}
+
+#copyCount:empty {
+  display: none;
+}
+
+@container (max-width: 328px) {
+  #copyCount {
+    display: none;
+  }
+}
+
+@container (max-width: 288px) {
+  .export-bar button {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+
+  #btnCopyPrompt svg {
+    display: none;
+  }
 }
 
 .btn-primary,
@@ -1729,7 +1757,7 @@ body {
 .modal-options {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px 14px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--border-subtle);
   flex-wrap: wrap;
@@ -1745,9 +1773,18 @@ body {
   user-select: none;
 }
 
+.language-option {
+  white-space: nowrap;
+}
+
+.language-option input:checked + span {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .prompt-preview-textarea {
-  flex: 1;
-  min-height: 300px;
+  flex: 1 1 300px;
+  min-height: 60px;
   padding: 14px 16px;
   border: none;
   background: var(--bg-input);

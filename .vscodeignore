@@ -10,3 +10,4 @@ tsconfig.json
 .DS_Store
 
 codex/**
+tests/**

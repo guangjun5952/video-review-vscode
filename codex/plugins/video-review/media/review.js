@@ -90,6 +90,9 @@
   const btnPreviewPrompt = document.getElementById('btnPreviewPrompt');
   const btnCopyPrompt = document.getElementById('btnCopyPrompt');
   const copyBtnText = document.getElementById('copyBtnText');
+  const copyCount = document.getElementById('copyCount');
+  const optEnglish = document.getElementById('optEnglish');
+  const optEnglishPreview = document.getElementById('optEnglishPreview');
 
   const promptModal = document.getElementById('promptModal');
   const btnClosePromptModal = document.getElementById('btnClosePromptModal');
@@ -157,8 +160,7 @@
     // UI state
     activeCommentId: null,
     editingCommentId: null,
-    isScrubbing: false,
-    wasPlayingBeforeScrub: false,
+    scrub: null, // { pointerId, wasPlaying, startX }
     pendingRestoreTime: null,
     toastTimer: null,
     copyResetTimer: null,
@@ -215,16 +217,26 @@
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
-  function describePinPosition(xPct, yPct) {
-    const col = xPct < 33.3 ? '左' : xPct > 66.7 ? '右' : '中';
-    const row = yPct < 33.3 ? '上' : yPct > 66.7 ? '下' : '中';
-    if (col === '中' && row === '中') return '画面中央';
-    if (col === '中') return `画面正${row}方`;
-    if (row === '中') return `画面${col}侧中部`;
-    return `画面${col}${row}角`;
+  const pinPositions = {
+    zh: [
+      ['画面左上角', '画面正上方', '画面右上角'],
+      ['画面左侧中部', '画面中央', '画面右侧中部'],
+      ['画面左下角', '画面正下方', '画面右下角'],
+    ],
+    en: [
+      ['top left', 'top center', 'top right'],
+      ['middle left', 'center', 'middle right'],
+      ['bottom left', 'bottom center', 'bottom right'],
+    ],
+  };
+
+  function describePinPosition(xPct, yPct, english = false) {
+    const col = xPct < 33.3 ? 0 : xPct > 66.7 ? 2 : 1;
+    const row = yPct < 33.3 ? 0 : yPct > 66.7 ? 2 : 1;
+    return pinPositions[english ? 'en' : 'zh'][row][col];
   }
 
-  function describeAnnotationStroke(stroke) {
+  function describeAnnotationStroke(stroke, english) {
     if (!stroke || !Array.isArray(stroke.points) || stroke.points.length === 0) return '';
     if (stroke.type === 'arrow' && stroke.points.length >= 2) {
       const p0 = stroke.points[0];
@@ -233,7 +245,10 @@
       const sy = Math.round(p0.y * 100);
       const ex = Math.round(p1.x * 100);
       const ey = Math.round(p1.y * 100);
-      const targetPos = describePinPosition(ex, ey);
+      const targetPos = describePinPosition(ex, ey, english);
+      if (english) {
+        return `Arrow pointing to the ${targetPos} (from x:${sx}%, y:${sy}% to x:${ex}%, y:${ey}%)`;
+      }
       return `箭头指向 ${targetPos}（起点 x:${sx}%, y:${sy}% → 指向 x:${ex}%, y:${ey}%）`;
     }
 
@@ -250,7 +265,11 @@
     const x2 = Math.round(maxX * 100);
     const y1 = Math.round(minY * 100);
     const y2 = Math.round(maxY * 100);
-    const pos = describePinPosition(cx, cy);
+    const pos = describePinPosition(cx, cy, english);
+    if (english) {
+      const shape = stroke.type === 'rect' ? 'Box' : stroke.type === 'ellipse' ? 'Ellipse' : 'Freehand mark';
+      return `${shape} at the ${pos} (x:${x1}%-${x2}%, y:${y1}%-${y2}%)`;
+    }
     const kind =
       stroke.type === 'rect'
         ? '方框圈选'
@@ -509,6 +528,32 @@
     ctx.restore();
   }
 
+  // Selection highlights the card and marker, never a different video frame.
+  function annotationInRange(cur, time, endTime) {
+    return endTime != null && endTime > time
+      ? cur >= time - 0.3 && cur <= endTime + 0.3
+      : Math.abs(cur - time) <= 0.45;
+  }
+
+  function showDraftOverlay(cur) {
+    return state.draftScope === 'timestamp' &&
+      annotationInRange(cur, state.draftTime, state.draftEndTime);
+  }
+
+  function canMarkCurrentFrame() {
+    if (!state.isDraftTimeLocked || annotationInRange(video.currentTime || 0, state.draftTime, state.draftEndTime)) {
+      return true;
+    }
+    // One comment owns one set of strokes. Never merge a new mark into a hidden draft.
+    showCenterToast(`入点已锁定在 ${formatTime(state.draftTime)}，点击评论区时间码可移到当前画面`);
+    return false;
+  }
+
+  function renderOverlays() {
+    renderStagePins();
+    renderAnnotations();
+  }
+
   function renderAnnotations() {
     if (!annotationCtx) return;
     const w = annotationCanvas.width;
@@ -516,24 +561,16 @@
     annotationCtx.clearRect(0, 0, w, h);
 
     const cur = video.currentTime || 0;
-    const tsComments = getTimestampComments();
-
-    // Draw saved comments' annotations when playhead matches or comment is active
-    for (const c of tsComments) {
-      if (!Array.isArray(c.annotations) || c.annotations.length === 0) continue;
-      const inRange =
-        c.endTime && c.endTime > c.time
-          ? cur >= c.time - 0.3 && cur <= c.endTime + 0.3
-          : Math.abs(cur - c.time) <= 0.45;
-      const isSelected = state.activeCommentId === c.id;
-      if (!inRange && !isSelected) continue;
+    // A new drawing has its own canvas, even at the same time as an older note.
+    for (const c of state.drawMode ? [] : getTimestampComments()) {
+      if (!Array.isArray(c.annotations) || !annotationInRange(cur, c.time, c.endTime)) continue;
 
       for (const stroke of c.annotations) {
         drawSingleStroke(annotationCtx, stroke, w, h);
       }
     }
 
-    // Draw draft annotations on top
+    if (!showDraftOverlay(cur)) return;
     for (const stroke of state.draftAnnotations) {
       drawSingleStroke(annotationCtx, stroke, w, h);
     }
@@ -577,6 +614,10 @@
   // ---- Draw Mode Controls ----
   function setDrawMode(enabled, tool) {
     state.drawMode = Boolean(enabled);
+    if (!state.drawMode) {
+      state.isDrawing = false;
+      state.activeStroke = null;
+    }
     if (tool) {
       state.drawTool = tool;
     }
@@ -587,11 +628,6 @@
       }
       video.pause();
       updatePlayButtonUI();
-      if (!state.isDraftTimeLocked) {
-        state.draftTime = video.currentTime || 0;
-        state.isDraftTimeLocked = true;
-        updateComposerMetaUI();
-      }
     }
     btnAnnotateMode.classList.toggle('active', state.drawMode);
     btnQuickAnnotate.classList.toggle('active', state.drawMode);
@@ -600,6 +636,7 @@
     drawToolBtns.forEach((b) =>
       b.classList.toggle('active', b.dataset.tool === state.drawTool)
     );
+    renderOverlays();
   }
 
   function getNormalizedPointFromEvent(e) {
@@ -611,23 +648,30 @@
     };
   }
 
-  function undoLastAnnotation() {
-    if (state.draftAnnotations.length > 0) {
-      state.draftAnnotations.pop();
-      updateComposerMetaUI();
-      renderAnnotations();
-    } else if (state.draftPin) {
-      state.draftPin = null;
-      updateComposerMetaUI();
-      renderStagePins();
+  function unlockEmptyDraft() {
+    if (!commentInput.value.trim() && !state.draftPin &&
+        !state.draftAnnotations.length && state.draftEndTime === null) {
+      state.isDraftTimeLocked = false;
+      state.draftTime = video.currentTime || 0;
     }
+  }
+
+  function undoLastAnnotation() {
+    if (state.draftAnnotations.length) state.draftAnnotations.pop();
+    else if (state.draftPin) state.draftPin = null;
+    else return;
+    unlockEmptyDraft();
+    updateComposerMetaUI();
+    renderOverlays();
   }
 
   function clearDraftAnnotations() {
     state.draftAnnotations = [];
     state.activeStroke = null;
+    state.isDrawing = false;
+    unlockEmptyDraft();
     updateComposerMetaUI();
-    renderAnnotations();
+    renderOverlays();
   }
 
   annotationCanvas.addEventListener('pointerdown', (e) => {
@@ -637,15 +681,11 @@
 
     video.pause();
     updatePlayButtonUI();
-    if (!state.isDraftTimeLocked) {
-      state.draftTime = video.currentTime || 0;
-      state.isDraftTimeLocked = true;
-    }
-
     if (state.drawTool === 'pin') {
       placeDraftPinFromEvent(e, false);
       return;
     }
+    if (!canMarkCurrentFrame()) return;
 
     const pt = getNormalizedPointFromEvent(e);
     state.isDrawing = true;
@@ -694,6 +734,11 @@
     }
 
     if (valid) {
+      // Lock on the first real stroke, not when an empty toolbar opens.
+      if (!state.isDraftTimeLocked) {
+        state.draftTime = video.currentTime || 0;
+        state.isDraftTimeLocked = true;
+      }
       state.draftAnnotations.push(stroke);
       updateComposerMetaUI();
       commentInput.focus();
@@ -720,10 +765,8 @@
 
   btnUndoDraw.addEventListener('click', undoLastAnnotation);
   btnClearDraw.addEventListener('click', () => {
-    clearDraftAnnotations();
     state.draftPin = null;
-    updateComposerMetaUI();
-    renderStagePins();
+    clearDraftAnnotations();
   });
   btnExitDraw.addEventListener('click', () => setDrawMode(false));
 
@@ -746,6 +789,7 @@
       commentInput.placeholder =
         '暂停在要修改的地方直接写意见… (⌘+Enter 添加，按 D 在画面上画标注，按 G 切全局意见)';
       btnSubmitComment.textContent = '添加评论';
+      renderOverlays();
     }
   }
 
@@ -787,8 +831,7 @@
       updateComposerMetaUI();
     }
 
-    renderStagePins();
-    renderAnnotations();
+    renderOverlays();
   }
 
   function updatePlayButtonUI() {
@@ -885,16 +928,11 @@
   function renderStagePins() {
     pinLayer.innerHTML = '';
     const cur = video.currentTime || 0;
-    const sorted = getTimestampComments();
+    const sorted = state.drawMode ? [] : getTimestampComments();
 
     sorted.forEach((c, idx) => {
-      if (!c.pin) return;
-      const inRange =
-        c.endTime && c.endTime > c.time
-          ? cur >= c.time - 0.3 && cur <= c.endTime + 0.3
-          : Math.abs(cur - c.time) <= 0.45;
+      if (!c.pin || !annotationInRange(cur, c.time, c.endTime)) return;
       const isSelected = state.activeCommentId === c.id;
-      if (!inRange && !isSelected) return;
 
       const el = document.createElement('div');
       el.className = `stage-pin${isSelected ? ' active-pin' : ''}`;
@@ -909,7 +947,7 @@
       pinLayer.appendChild(el);
     });
 
-    if (state.draftPin) {
+    if (state.draftPin && showDraftOverlay(cur)) {
       const draftEl = document.createElement('div');
       draftEl.className = 'stage-pin draft-pin';
       draftEl.style.left = `${state.draftPin.x}%`;
@@ -1081,16 +1119,12 @@
       btnClearAll.classList.remove('attention');
     }
 
-    if (openCount > 0) {
-      copyBtnText.textContent = `复制修改意见 (${openCount}条)`;
-      btnCopyPrompt.disabled = false;
-    } else if (totalCount > 0) {
-      copyBtnText.textContent = `复制全部意见 (${totalCount}条已解决)`;
-      btnCopyPrompt.disabled = false;
-    } else {
-      copyBtnText.textContent = `复制修改意见`;
-      btnCopyPrompt.disabled = true;
-    }
+    btnCopyPrompt.disabled = totalCount === 0;
+    copyBtnText.textContent = openCount || !totalCount ? '复制修改意见' : '复制全部意见';
+    copyCount.textContent = totalCount ? `(${openCount || totalCount}条)` : '';
+    btnCopyPrompt.title = openCount || !totalCount
+      ? `复制 ${openCount} 条未解决意见（⌘/Ctrl + Shift + C）`
+      : `复制全部 ${totalCount} 条已解决意见`;
 
     if (visibleGlobal.length === 0 && visibleTimestamp.length === 0) {
       let emptyTitle = '还没有修改意见';
@@ -1122,8 +1156,7 @@
       const emptyClearBtn = document.getElementById('btnEmptyClearAll');
       emptyClearBtn?.addEventListener('click', () => clearComments('all'));
       renderTimelineMarkers();
-      renderStagePins();
-      renderAnnotations();
+      renderOverlays();
       return;
     }
 
@@ -1154,8 +1187,7 @@
     }
 
     renderTimelineMarkers();
-    renderStagePins();
-    renderAnnotations();
+    renderOverlays();
   }
 
   // ---- Lightbox Preview ----
@@ -1398,6 +1430,7 @@
   function jumpToComment(id) {
     const comment = state.comments.find((c) => c.id === id);
     if (!comment || isGlobalComment(comment)) return;
+    if (state.drawMode) setDrawMode(false);
     state.activeCommentId = id;
     video.pause();
     video.currentTime = Math.max(0, Math.min(state.duration || comment.time, comment.time));
@@ -1446,7 +1479,54 @@
   }
 
   // ---- AI Prompt Generator ----
+  // Translate only the built-in labels. Imported tags, review text and paths are user data.
+  const englishTags = new Map([
+    ['画面', 'Visuals'], ['动效', 'Motion graphics'], ['字幕', 'Subtitles'],
+    ['节奏', 'Pacing'], ['音效', 'Sound effects'], ['文案', 'Script'],
+  ]);
+  const promptText = {
+    zh: {
+      intro: '请根据以下视频审片修改意见对视频进行修改：',
+      file: '视频文件：',
+      specs: '视频规格：',
+      detail: (value) => `（${value}）`,
+      duration: '总时长 ',
+      frameRate: (fps) => `参考帧率 ${fps}fps`,
+      global: (count) => `全局修改意见（共 ${count} 条，适用于整条视频）`,
+      timed: (count) => `分时间点修改意见（共 ${count} 条，按时间轴排序）`,
+      resolved: ' （已解决）',
+      frames: (numbers) => `第 ${numbers} 帧`,
+      pin: '画面标点：',
+      annotations: '画面标注：',
+      separator: '；',
+      image: '标注参考图：',
+      note: '修改意见：',
+      closing: '请先通读全部意见，按原片时间码定位对应的镜头或台词，如有参考图，请同时核对图中标注。再结合全局要求和局部意见分段修改。局部意见只适用于对应片段，未要求修改的内容保持不变。若时间码发生偏移，以已定位的镜头或台词为准。完成后简要列出每一条的具体改动。',
+    },
+    en: {
+      intro: 'Please edit the video based on the following review notes.',
+      file: 'Video file: ',
+      specs: 'Video specs: ',
+      detail: (value) => ` (${value})`,
+      duration: 'Duration: ',
+      frameRate: (fps) => `Reference frame rate: ${fps} fps`,
+      global: (count) => `Notes for the entire video (${count})`,
+      timed: (count) => `Timecoded notes in chronological order (${count})`,
+      resolved: ' (resolved)',
+      frames: (numbers, range) => `${range ? 'Frames' : 'Frame'} ${numbers}`,
+      pin: 'On-screen pin: ',
+      annotations: 'Annotations: ',
+      separator: ' · ',
+      image: 'Annotated image: ',
+      note: 'Requested change: ',
+      closing: 'Read all the notes first. Use the original timecodes to locate each shot or line of dialogue, and check the annotations on any reference images. Then edit the video section by section, taking both general and timecoded notes into account. Apply each timecoded note only to the section it refers to. Leave all other content unchanged. If the timecodes shift, follow the shots or lines you identified. When you finish, briefly describe what you changed for each note.',
+    },
+  };
+
   function buildAiPrompt(options = {}) {
+    const english = options.english === true;
+    const labels = english ? promptText.en : promptText.zh;
+    const tagLabel = (tag) => english ? (englishTags.get(tag) ?? tag) : tag;
     const includeResolved = options.includeResolved ?? false;
     const includeFrames = options.includeFrames ?? state.config.includeFrameNumber;
     const includePath = options.includePath ?? state.config.includeAbsolutePath;
@@ -1464,38 +1544,33 @@
       targetTimestamp = allTimestamp;
     }
 
-    const lines = [];
-    lines.push('请根据以下视频审片修改意见对视频进行修改：');
-    lines.push('');
-
-    if (includePath && state.filePath) {
-      lines.push(`- 视频文件：\`${state.filePath}\`（${state.fileName}）`);
-    } else {
-      lines.push(`- 视频文件：\`${state.fileName}\``);
-    }
+    const lines = [labels.intro, ''];
+    const showPath = includePath && state.filePath;
+    const videoFile = showPath ? state.filePath : state.fileName;
+    lines.push(`- ${labels.file}\`${videoFile}\`${showPath ? labels.detail(state.fileName) : ''}`);
 
     const specs = [];
     if (state.videoWidth && state.videoHeight) {
       specs.push(`${state.videoWidth}×${state.videoHeight}`);
     }
     if (state.duration > 0) {
-      specs.push(`总时长 ${formatTime(state.duration)}（${formatSecondsShort(state.duration)}）`);
+      specs.push(labels.duration + formatTime(state.duration) + labels.detail(formatSecondsShort(state.duration)));
     }
     if (includeFrames) {
-      specs.push(`参考帧率 ${state.fps}fps`);
+      specs.push(labels.frameRate(state.fps));
     }
     if (specs.length > 0) {
-      lines.push(`- 视频规格：${specs.join(' | ')}`);
+      lines.push(`- ${labels.specs}${specs.join(' | ')}`);
     }
 
     // 1. Global Comments Section
     if (targetGlobal.length > 0) {
       lines.push('');
-      lines.push(`### 全局修改意见（共 ${targetGlobal.length} 条，适用于整条视频）`);
+      lines.push(`### ${labels.global(targetGlobal.length)}`);
       lines.push('');
       targetGlobal.forEach((c, idx) => {
-        const tagPart = c.tag ? `\`[${c.tag}]\` ` : '';
-        const statusPart = c.resolved ? ' （已解决）' : '';
+        const tagPart = c.tag ? `\`[${tagLabel(c.tag)}]\` ` : '';
+        const statusPart = c.resolved ? labels.resolved : '';
         const textLines = c.text.split('\n');
         lines.push(`${idx + 1}. ${tagPart}${textLines[0]}${statusPart}`);
         for (let i = 1; i < textLines.length; i++) {
@@ -1507,48 +1582,44 @@
     // 2. Timestamped Comments Section
     if (targetTimestamp.length > 0) {
       lines.push('');
-      lines.push(`### 分时间点修改意见（共 ${targetTimestamp.length} 条，按时间轴排序）`);
+      lines.push(`### ${labels.timed(targetTimestamp.length)}`);
       lines.push('');
 
       targetTimestamp.forEach((c, idx) => {
         const hasRange = c.endTime && c.endTime > c.time + 0.04;
-        let timeLabel;
-        if (hasRange) {
-          const tcPart = `${formatTime(c.time)} - ${formatTime(c.endTime)}`;
-          const secPart = `${formatSecondsShort(c.time)} - ${formatSecondsShort(c.endTime)}`;
-          const framePart = includeFrames
-            ? ` / 第 ${timeToFrame(c.time, state.fps)}-${timeToFrame(c.endTime, state.fps)} 帧`
-            : '';
-          timeLabel = `[${tcPart} | ${secPart}${framePart}]`;
-        } else {
-          const tcPart = formatTime(c.time);
-          const secPart = formatSecondsShort(c.time);
-          const framePart = includeFrames ? ` / 第 ${timeToFrame(c.time, state.fps)} 帧` : '';
-          timeLabel = `[${tcPart} | ${secPart}${framePart}]`;
+        const times = hasRange ? [c.time, c.endTime] : [c.time];
+        const tcPart = times.map(formatTime).join(' - ');
+        const secPart = times.map(formatSecondsShort).join(' - ');
+        let framePart = '';
+        if (includeFrames) {
+          const numbers = times.map((time) => timeToFrame(time, state.fps)).join('-');
+          framePart = ` / ${labels.frames(numbers, hasRange)}`;
         }
-
-        const tagPart = c.tag ? ` \`[${c.tag}]\`` : '';
-        const statusPart = c.resolved ? ' （已解决）' : '';
+        const timeLabel = `[${tcPart} | ${secPart}${framePart}]`;
+        const tagPart = c.tag ? ` \`[${tagLabel(c.tag)}]\`` : '';
+        const statusPart = c.resolved ? labels.resolved : '';
         lines.push(`${idx + 1}. **${timeLabel}**${tagPart}${statusPart}`);
 
         if (c.pin) {
-          lines.push(`   - 画面标点：${c.pin.label}（x: ${c.pin.x}%, y: ${c.pin.y}%）`);
+          const { x, y, label } = c.pin;
+          const position = english ? describePinPosition(x, y, true) : label;
+          lines.push(`   - ${labels.pin}${position}${labels.detail(`x: ${x}%, y: ${y}%`)}`);
         }
 
         if (Array.isArray(c.annotations) && c.annotations.length > 0) {
-          const descs = c.annotations.map(describeAnnotationStroke).filter(Boolean);
+          const descs = c.annotations.map((stroke) => describeAnnotationStroke(stroke, english)).filter(Boolean);
           if (descs.length > 0) {
-            lines.push(`   - 画面标注：${descs.join('；')}`);
+            lines.push(`   - ${labels.annotations}${descs.join(labels.separator)}`);
           }
         }
 
         if (includeImages && c.annotatedImagePath) {
-          lines.push(`   - 标注参考图：\`${c.annotatedImagePath}\``);
+          lines.push(`   - ${labels.image}\`${c.annotatedImagePath}\``);
         }
 
         const indentedText = c.text
           .split('\n')
-          .map((line, i) => (i === 0 ? `   - 修改意见：${line}` : `     ${line}`))
+          .map((line, i) => (i === 0 ? `   - ${labels.note}${line}` : `     ${line}`))
           .join('\n');
         lines.push(indentedText);
         lines.push('');
@@ -1557,7 +1628,7 @@
       lines.push('');
     }
 
-    lines.push('请先落实全部全局修改意见，再按时间点逐条修改；如有标注参考图请查看对应画面红圈/箭头标注。完成后简要列出每一条的具体改动。');
+    lines.push(labels.closing);
     return {
       text: lines.join('\n'),
       count: targetGlobal.length + targetTimestamp.length,
@@ -1574,6 +1645,7 @@
 
   // ---- Spatial Pinning ----
   function placeDraftPinFromEvent(e, exitDrawAfter = true) {
+    if (!canMarkCurrentFrame()) return;
     const rect = videoFrameBox.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const xPct = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
@@ -1796,7 +1868,7 @@
   });
 
   video.addEventListener('timeupdate', () => {
-    if (!state.isScrubbing) {
+    if (!state.scrub) {
       updatePlayheadUI();
       if (!video.paused) {
         if (
@@ -1878,31 +1950,56 @@
     return ratio * (state.duration || 0);
   }
 
-  timelineTrack.addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || !state.duration) return;
-    state.isScrubbing = true;
-    state.wasPlayingBeforeScrub = !video.paused;
+  function endScrub(resume = false) {
+    const scrub = state.scrub;
+    if (!scrub) return;
+    state.scrub = null;
+    timelineTrack.classList.remove('dragging');
+    if (timelineTrack.hasPointerCapture(scrub.pointerId)) {
+      timelineTrack.releasePointerCapture(scrub.pointerId);
+    }
+    if (resume && scrub.wasPlaying) playMedia();
+  }
+
+  timelineTrack.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || e.button !== 0 || !state.duration || state.scrub) return;
+    // Leave focus changes intact so shortcuts work after clicking out of the editor.
+    // Let a plain click reach a comment dot or range. Capture it once it moves.
+    if (!timelineMarkers.contains(e.target)) timelineTrack.setPointerCapture(e.pointerId);
+    state.scrub = { pointerId: e.pointerId, wasPlaying: !video.paused, startX: e.clientX };
     video.pause();
     timelineTrack.classList.add('dragging');
     video.currentTime = getTimeFromTrackEvent(e);
     updatePlayheadUI();
   });
 
-  window.addEventListener('mousemove', (e) => {
-    if (state.isScrubbing) {
-      video.currentTime = getTimeFromTrackEvent(e);
-      updatePlayheadUI();
+  window.addEventListener('pointermove', (e) => {
+    const scrub = state.scrub;
+    if (!scrub || scrub.pointerId !== e.pointerId) return;
+    // A webview can miss the release outside the window. Never seek on hover.
+    if (!(e.buttons & 1)) return endScrub(true);
+    if (!timelineTrack.hasPointerCapture(e.pointerId)) {
+      if (Math.abs(e.clientX - scrub.startX) < 3) return;
+      timelineTrack.setPointerCapture(e.pointerId);
     }
+    video.currentTime = getTimeFromTrackEvent(e);
+    updatePlayheadUI();
   });
 
-  window.addEventListener('mouseup', () => {
-    if (!state.isScrubbing) return;
-    state.isScrubbing = false;
-    timelineTrack.classList.remove('dragging');
-    if (state.wasPlayingBeforeScrub) {
-      playMedia();
-    }
+  window.addEventListener('pointerup', (e) => {
+    if (state.scrub?.pointerId === e.pointerId) endScrub(true);
   });
+  window.addEventListener('pointercancel', (e) => {
+    if (state.scrub?.pointerId === e.pointerId) endScrub();
+  });
+  timelineTrack.addEventListener('lostpointercapture', (e) => {
+    if (e.target === timelineTrack && state.scrub?.pointerId === e.pointerId) endScrub();
+  });
+  window.addEventListener('blur', () => endScrub());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) endScrub();
+  });
+  video.addEventListener('emptied', () => endScrub());
 
   timelineTrack.addEventListener('mousemove', (e) => {
     if (!state.duration) return;
@@ -1993,12 +2090,7 @@
     const action = btn.dataset.action;
 
     if (action === 'exportMarkdown') {
-      const { text } = buildAiPrompt({
-        includeResolved: optIncludeResolved.checked,
-        includeFrames: optIncludeFrames.checked,
-        includePath: optIncludePath.checked,
-        includeImages: optIncludeImages.checked,
-      });
+      const { text } = buildAiPrompt(promptOptions());
       vscode.postMessage({ type: 'exportMarkdown', payload: { text } });
     } else if (action === 'exportJson') {
       vscode.postMessage({
@@ -2068,6 +2160,7 @@
       state.draftEndTime = null;
     }
     updateComposerMetaUI();
+    renderOverlays();
     showCenterToast(`已锁定入点 ${formatTime(state.draftTime)}`);
   });
 
@@ -2088,18 +2181,21 @@
     }
     state.isDraftTimeLocked = true;
     updateComposerMetaUI();
+    renderOverlays();
     showCenterToast(`已设区间 ${formatTime(state.draftTime)} - ${formatTime(state.draftEndTime)}`);
   }
 
   btnClearRange.addEventListener('click', () => {
     state.draftEndTime = null;
     updateComposerMetaUI();
+    renderOverlays();
   });
 
   btnClearDraftDraw.addEventListener('click', clearDraftAnnotations);
 
   btnClearPin.addEventListener('click', () => {
     state.draftPin = null;
+    unlockEmptyDraft();
     updateComposerMetaUI();
     renderStagePins();
   });
@@ -2128,14 +2224,8 @@
       state.draftTime = video.currentTime || 0;
       state.isDraftTimeLocked = true;
       updateComposerMetaUI();
-    } else if (
-      !hasText &&
-      !state.draftPin &&
-      state.draftAnnotations.length === 0 &&
-      state.draftEndTime === null
-    ) {
-      state.isDraftTimeLocked = false;
-      state.draftTime = video.currentTime || 0;
+    } else if (!hasText) {
+      unlockEmptyDraft();
       updateComposerMetaUI();
     }
   });
@@ -2150,28 +2240,33 @@
   btnSubmitComment.addEventListener('click', addComment);
 
   // ---- Copy & Preview Modal ----
-  btnCopyPrompt.addEventListener('click', () => {
-    triggerCopyPrompt({
-      includeResolved: false,
+  function promptOptions(includeResolved = optIncludeResolved.checked) {
+    return {
+      english: optEnglish.checked,
+      includeResolved,
       includeFrames: optIncludeFrames.checked,
       includePath: optIncludePath.checked,
       includeImages: optIncludeImages.checked,
-    });
-  });
+    };
+  }
+
+  btnCopyPrompt.addEventListener('click', () => triggerCopyPrompt(promptOptions(false)));
 
   function refreshPromptPreview() {
-    const { text } = buildAiPrompt({
-      includeResolved: optIncludeResolved.checked,
-      includeFrames: optIncludeFrames.checked,
-      includePath: optIncludePath.checked,
-      includeImages: optIncludeImages.checked,
-    });
+    const { text, count } = buildAiPrompt(promptOptions());
     promptPreviewText.value = text;
+    btnModalCopy.disabled = !count;
   }
 
   btnPreviewPrompt.addEventListener('click', () => {
+    optEnglishPreview.checked = optEnglish.checked;
     refreshPromptPreview();
     promptModal.classList.remove('hidden');
+  });
+
+  optEnglishPreview.addEventListener('change', () => {
+    optEnglish.checked = optEnglishPreview.checked;
+    refreshPromptPreview();
   });
 
   [optIncludeResolved, optIncludeFrames, optIncludePath, optIncludeImages].forEach((el) => {
@@ -2184,12 +2279,7 @@
   });
 
   btnModalCopy.addEventListener('click', () => {
-    triggerCopyPrompt({
-      includeResolved: optIncludeResolved.checked,
-      includeFrames: optIncludeFrames.checked,
-      includePath: optIncludePath.checked,
-      includeImages: optIncludeImages.checked,
-    });
+    triggerCopyPrompt(promptOptions());
     promptModal.classList.add('hidden');
   });
 
@@ -2238,17 +2328,11 @@
       return;
     }
 
-    // Cmd/Ctrl + Shift + C => Copy all review prompt
+    // Copy the current preview, or the original feedback outside the modal.
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'c') {
       e.preventDefault();
-      if (!btnCopyPrompt.disabled) {
-        triggerCopyPrompt({
-          includeResolved: false,
-          includeFrames: optIncludeFrames.checked,
-          includePath: optIncludePath.checked,
-          includeImages: optIncludeImages.checked,
-        });
-      }
+      if (promptModal.classList.contains('hidden')) btnCopyPrompt.click();
+      else btnModalCopy.click();
       return;
     }
 
@@ -2298,6 +2382,7 @@
         state.draftTime = video.currentTime || 0;
         state.isDraftTimeLocked = true;
         updateComposerMetaUI();
+        renderOverlays();
       }
       commentInput.focus();
     } else if (key === 'i') {
@@ -2309,6 +2394,7 @@
         state.draftEndTime = null;
       }
       updateComposerMetaUI();
+      renderOverlays();
       showCenterToast(`已设入点 ${formatTime(state.draftTime)}`);
     } else if (key === 'o') {
       e.preventDefault();
@@ -2511,13 +2597,11 @@
       case 'copied': {
         const count = msg.payload?.count || 0;
         btnCopyPrompt.classList.add('copied');
-        copyBtnText.textContent = count > 0 ? `✓ 已复制 ${count} 条意见` : '✓ 已复制到剪贴板';
         if (state.copyResetTimer) clearTimeout(state.copyResetTimer);
         state.copyResetTimer = setTimeout(() => {
           btnCopyPrompt.classList.remove('copied');
-          renderComments();
         }, 2200);
-        showCenterToast('修改意见已复制，可直接粘贴给 AI');
+        showCenterToast(`已复制 ${count} 条修改意见`);
         break;
       }
 

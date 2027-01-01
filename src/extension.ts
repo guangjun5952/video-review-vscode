@@ -3,6 +3,10 @@ import { VideoReviewEditorProvider } from './videoReviewProvider';
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(VideoReviewEditorProvider.register(context));
+  const provider = new VideoReviewEditorProvider(context);
+  context.subscriptions.push(
+    vscode.commands.registerCommand('videoReview.sounds', () => provider.openSoundLibrary())
+  );
 
   context.subscriptions.push(
     vscode.commands.registerCommand('videoReview.openFile', async () => {

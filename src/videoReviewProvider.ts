@@ -3,6 +3,9 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
 import { ExtensionConfig, ReviewSessionData } from './types';
+import { createSounds, soundRoots } from './sounds';
+import { localMedia } from './localMedia';
+import { createCompare } from './compare';
 import { prepareAudioSidecar } from './audioExtractor';
 
 const STORAGE_INDEX_KEY = 'videoReview.sessionIndex';
@@ -35,6 +38,46 @@ export class VideoReviewEditorProvider
         supportsMultipleEditorsPerDocument: false,
       }
     );
+  }
+
+  private soundPanel?: vscode.WebviewPanel;
+
+  private async mediaOptions(roots: vscode.Uri[]) {
+    const storage = this.context.globalStorageUri;
+    const folders = await soundRoots(storage.fsPath);
+    return localMedia([...roots, ...folders.map(folder => vscode.Uri.file(folder))]);
+  }
+
+  async openSoundLibrary() {
+    const media = vscode.Uri.joinPath(this.context.extensionUri, 'media');
+    const local = await this.mediaOptions([media]);
+    if (this.soundPanel) { this.soundPanel.reveal(); return; }
+    const panel = this.soundPanel = vscode.window.createWebviewPanel(
+      'videoReview.sounds', '筛选音效库', vscode.ViewColumn.Active,
+      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: local.roots }
+    );
+    const webview = panel.webview;
+    const asset = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(media, name));
+    const handle = createSounds({
+      panel, storageDir: this.context.globalStorageUri.fsPath, mediaUri: local.resolve,
+    });
+    local.attach(panel);
+    const listener = webview.onDidReceiveMessage(async msg => {
+      if (typeof msg?.type !== 'string') return;
+      if (msg.type.startsWith('sounds')) await handle(msg);
+      if (msg.type === 'copyText' && typeof msg.payload?.text === 'string') {
+        await vscode.env.clipboard.writeText(msg.payload.text);
+        vscode.window.setStatusBarMessage('$(check) 已复制', 2200);
+      }
+    });
+    panel.onDidDispose(() => { listener.dispose(); this.soundPanel = undefined; });
+    const nonce = getNonce();
+    webview.html = `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src ${webview.cspSource} blob:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
+      <link rel="stylesheet" href="${asset('review.css')}">
+      <link rel="stylesheet" href="${asset('sounds.css')}"></head>
+      <body class="sound-workspace"><script nonce="${nonce}" src="${asset('sounds.js')}"></script></body></html>`;
   }
 
   openCustomDocument(
@@ -70,17 +113,19 @@ export class VideoReviewEditorProvider
       // will retry on demand
     }
 
-    webviewPanel.webview.options = {
-      enableScripts: true,
-      localResourceRoots: [
-        vscode.Uri.joinPath(this.context.extensionUri, 'media'),
-        vscode.Uri.file(videoDir),
-        audioCacheUri,
-        annotatedFramesUri,
-      ],
-    };
-
-    webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview);
+    const local = await this.mediaOptions([
+      vscode.Uri.joinPath(this.context.extensionUri, 'media'),
+      vscode.Uri.file(videoDir), audioCacheUri, annotatedFramesUri,
+    ]);
+    webviewPanel.webview.options = { enableScripts: true, localResourceRoots: local.roots };
+    local.attach(webviewPanel);
+    const onSounds = createSounds({
+      panel: webviewPanel, storageDir: this.context.globalStorageUri.fsPath, mediaUri: local.resolve,
+    });
+    const onCompare = createCompare({
+      panel: webviewPanel, videoPath: filePath, cacheDir: audioCacheDir, mediaUri: local.resolve,
+      getConfig: () => this.getConfig(),
+    });
 
     const buildVideoPayload = (bustCache = false) => {
       let fileSize = 0;
@@ -178,6 +223,7 @@ export class VideoReviewEditorProvider
           fileSize,
           mtimeMs,
           extensionVersion,
+          resumeDraft: local.takeSnapshot(),
           session: saved,
           annotatedWebviewUrls,
           config,
@@ -249,9 +295,12 @@ export class VideoReviewEditorProvider
         return;
       }
 
+      if (message.type.startsWith('sounds')) return onSounds(message);
+      if (message.type.startsWith('compare')) return onCompare(message);
       switch (message.type) {
         case 'ready': {
           sendInit();
+          void onCompare({type: 'compareResume'});
           break;
         }
         case 'saveSession': {
@@ -457,6 +506,7 @@ export class VideoReviewEditorProvider
       }
     });
 
+    webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview);
     webviewPanel.onDidDispose(() => {
       disposed = true;
       if (reloadTimer) {
@@ -539,7 +589,8 @@ export class VideoReviewEditorProvider
     );
     const nonce = getNonce();
 
-    return /* html */ `<!DOCTYPE html>
+    const asset = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', name));
+    const html = /* html */ `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
@@ -563,6 +614,10 @@ export class VideoReviewEditorProvider
         <span id="updateBadge" class="update-badge hidden">视频已更新</span>
       </div>
       <div class="topbar-right">
+        <span id="compareSlot"></span>
+        <button class="icon-btn hidden" id="btnSounds" title="音效板 (S)" aria-expanded="false">
+          <svg viewBox="0 0 18 18" width="15" height="15" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"><path d="M2 8v2M5.5 5v8M9 2v14M12.5 6v6M16 8v2"/></svg>音效板
+        </button>
         <button id="btnClearAll" class="icon-btn clear-all-btn hidden" title="一键清空全部评论与时间线节点（清空后支持 6 秒内撤销）">
           <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M5.5 1.5h5l.6 1.5H14v1.5H2V3h2.9l.6-1.5zM3.5 5.5h9l-.75 8.15A1.2 1.2 0 0 1 10.56 14.75H5.44a1.2 1.2 0 0 1-1.19-1.1L3.5 5.5z"/></svg>
           <span id="btnClearAllLabel">一键清空</span>
@@ -811,10 +866,15 @@ export class VideoReviewEditorProvider
 
         <!-- Bottom Copy Prompt CTA -->
         <div class="export-bar">
+          <label class="opt-check language-option" title="将内置指令、标签和标注说明切换为英文，保留意见原文和文件路径">
+            <input type="checkbox" id="optEnglish" />
+            <span>英文系统提示词</span>
+          </label>
           <button id="btnPreviewPrompt" class="btn-ghost" title="预览并自定义复制给 AI 的提示词">预览</button>
-          <button id="btnCopyPrompt" class="btn-primary">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M4 2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2zm2-.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V2a.5.5 0 0 0-.5-.5H6zM2 5.5A.5.5 0 0 1 2.5 5H3v1.5h-.5v7a.5.5 0 0 0 .5.5h6v1.5H3a2 2 0 0 1-2-2v-7.5A.5.5 0 0 1 2 5.5z"/></svg>
+          <button id="btnCopyPrompt" class="btn-primary" title="复制修改意见（⌘/Ctrl + Shift + C）" disabled>
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M4 2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V2zm2-.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V2a.5.5 0 0 0-.5-.5H6zM2 5.5A.5.5 0 0 1 2.5 5H3v1.5h-.5v7a.5.5 0 0 0 .5.5h6v1.5H3a2 2 0 0 1-2-2v-7.5A.5.5 0 0 1 2 5.5z"/></svg>
             <span id="copyBtnText">复制修改意见</span>
+            <span id="copyCount"></span>
           </button>
         </div>
       </aside>
@@ -828,6 +888,10 @@ export class VideoReviewEditorProvider
           <button id="btnClosePromptModal" class="modal-close">×</button>
         </div>
         <div class="modal-options">
+          <label class="opt-check language-option" title="将内置指令、标签和标注说明切换为英文，保留意见原文和文件路径">
+            <input type="checkbox" id="optEnglishPreview" />
+            <span>英文系统提示词</span>
+          </label>
           <label class="opt-check">
             <input type="checkbox" id="optIncludeResolved" />
             <span>包含已解决项</span>
@@ -885,12 +949,14 @@ export class VideoReviewEditorProvider
           <div class="sc-row"><kbd>D</kbd><span>开启 / 退出画面标注（画笔/方框/圆圈/箭头/标点）</span></div>
           <div class="sc-row"><kbd>1</kbd>~<kbd>5</kbd><span>标注模式下切换工具</span></div>
           <div class="sc-row"><kbd>⌘ + Z</kbd><span>标注模式下撤销上一笔</span></div>
+          <div class="sc-row desktop-tools hidden"><kbd>S</kbd><span>音效板 · 搜索、配画面、快速筛选</span></div>
+          <div class="sc-row desktop-tools hidden"><kbd>B</kbd><span>选择上一版后，按住对照，松开返回</span></div>
           <div class="sc-row"><kbd>G</kbd><span>切换「全局修改意见」/「当前时间点」</span></div>
           <div class="sc-row"><kbd>C</kbd><span>暂停并聚焦评论输入框</span></div>
           <div class="sc-row"><kbd>I</kbd> / <kbd>O</kbd><span>设定评论入点 / 区间出点</span></div>
           <div class="sc-row"><kbd>Shift + 点击画面</kbd><span>快速在画面上打坐标点</span></div>
           <div class="sc-row"><kbd>⌘ + Enter</kbd><span>提交当前评论</span></div>
-          <div class="sc-row"><kbd>⌘ + Shift + C</kbd><span>一键复制全部修改意见</span></div>
+          <div class="sc-row"><kbd>⌘ + Shift + C</kbd><span>复制原始意见（预览时复制当前版本）</span></div>
           <div class="sc-row"><kbd>R</kbd><span>刷新视频文件（重新渲染后）</span></div>
           <div class="sc-row"><kbd>M</kbd><span>静音切换</span></div>
         </div>
@@ -901,6 +967,11 @@ export class VideoReviewEditorProvider
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
+    // The standalone Codex bridge reads the base HTML literal without VS Code's local media tools.
+    const extras = ['sounds', 'compare'].map(name =>
+      `<link rel="stylesheet" href="${asset(name + '.css')}"><script nonce="${nonce}" src="${asset(name + '.js')}"></script>`
+    ).join('\n');
+    return html.replace('<script nonce=', extras + '<script nonce=');
   }
 }
 
