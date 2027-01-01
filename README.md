@@ -4,14 +4,14 @@
 
 # Video Review for AI
 
-**在 VS Code 或 Codex 桌面端审片，直接在画面上标出哪里要改**
+**在 VS Code、Codex 或 WorkBuddy 桌面端审片，直接在画面上标出哪里要改**
 
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/guangjun.video-review-ai?style=flat-square&color=ef4444&label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=guangjun.video-review-ai)
 [![Installs](https://img.shields.io/visual-studio-marketplace/i/guangjun.video-review-ai?style=flat-square&color=3b82f6&label=Installs)](https://marketplace.visualstudio.com/items?itemName=guangjun.video-review-ai)
 [![GitHub Release](https://img.shields.io/github/v/release/guangjun5952/video-review-vscode?style=flat-square&color=22c55e)](https://github.com/guangjun5952/video-review-vscode/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-fbbf24.svg?style=flat-square)](LICENSE)
 
-[VS Code 商店安装](https://marketplace.visualstudio.com/items?itemName=guangjun.video-review-ai) · [下载 .vsix 安装包](https://github.com/guangjun5952/video-review-vscode/releases/latest) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/guangjun5952/video-review-vscode/issues)
+[VS Code 商店安装](https://marketplace.visualstudio.com/items?itemName=guangjun.video-review-ai) · [下载 .vsix 安装包](https://github.com/guangjun5952/video-review-vscode/releases/latest) · [下载 WorkBuddy 版（Mac）](https://github.com/guangjun5952/video-review-vscode/releases/download/workbuddy-v1.0.0/video-review-workbuddy-1.0.0-mac.zip) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/guangjun5952/video-review-vscode/issues)
 
 </div>
 
@@ -28,6 +28,21 @@
 </div>
 
 ---
+
+## 在 WorkBuddy 里审片（macOS）
+
+1. [下载审片精灵 WorkBuddy 版 1.0.0](https://github.com/guangjun5952/video-review-vscode/releases/download/workbuddy-v1.0.0/video-review-workbuddy-1.0.0-mac.zip)。完整解压，双击 `安装到 WorkBuddy.command`。在 WorkBuddy 的「发现 → 插件 → 我的」中确认已开启。
+2. 在对话里说「打开审片精灵，让我选择视频」。选好成片后，在右侧预览暂停，按 `D` 标注，写意见并点「添加评论」。
+3. 看到「已保存」后，回到同一对话说「列出这版还没解决的意见」。需要返修时，指定可编辑的工程，让 WorkBuddy 按时间码和标注截图修改并另存新版。
+
+插件使用本机预览，按成片路径保存评论和截图。不同版本请使用不同文件名。WorkBuddy 的记录与 VS Code、Codex 分开保存。[使用说明](workbuddy/README.md) · [构建与测试](workbuddy/BUILD.md)
+
+<details>
+<summary>查看 WorkBuddy 窄面板中的区间标注示例</summary>
+
+<img src="docs/preview-workbuddy.png" width="540" alt="在前四秒标出需要右移的橙色块，评论卡片保留原画面的缩略图" />
+
+</details>
 
 ## 在 Codex 桌面端审片（macOS）
 

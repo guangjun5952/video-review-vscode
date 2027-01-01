@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "video-review",
+  "version": "1.0.0",
+  "description": "打开本地视频逐帧审片、圈画、写意见，在 WorkBuddy 对话中按时间码和截图返修。",
+  "author": { "name": "光郡" },
+  "license": "MIT",
+  "keywords": ["审片", "画面标注", "时间码", "视频返修", "video review"],
+  "extensions": {
+    "ai.workbuddy": {
+      "schemaVersion": "1.0.0",
+      "display": {
+        "displayName": { "zh": "审片精灵", "en": "Video Review for AI" },
+        "description": {
+          "zh": "逐帧审片、画框标注、对照上一版。回到对话说「按意见改」，读取这版视频尚未解决的意见和截图。",
+          "en": "Review a local cut frame by frame, annotate it and compare versions. Bring unresolved notes and marked frames back to your WorkBuddy conversation."
+        }
+      }
+    }
+  }
+}

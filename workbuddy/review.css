@@ -1,0 +1,112 @@
+:root { color-scheme: dark; }
+.wb-icon { width: 25px; height: 25px; flex: none; border-radius: 6px; }
+.topbar-left { overflow: hidden; }
+#wbStatus, #wbNotice button {
+  color: var(--text-secondary);
+  font: 12px var(--font-sans);
+  white-space: nowrap;
+  border: none;
+  background: transparent;
+  padding: 5px 4px;
+}
+#wbStatus { display: inline-flex; align-items: center; gap: 6px; }
+#wbStatus::before {
+  content: "";
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: #8791a0;
+}
+#wbStatus[data-state=ready]::before { background: #4bcd98; }
+#wbStatus[data-state=saving]::before { background: #60a5fa; }
+#wbStatus[data-state=error] { color: #ffb184; }
+#wbStatus[data-state=error]::before { background: #f97316; }
+#wbStatus:enabled, #wbNotice button { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+#wbNotice:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #f9d391;
+  background: #392b21;
+  overflow-wrap: anywhere;
+}
+#wbNotice button { color: inherit; }
+#wbReason { flex: 1; }
+.composer-hint { color: var(--text-secondary); }
+.composer-actions .btn-secondary { white-space: nowrap; }
+.layout-bottom .review-pane {
+  grid-template-columns: minmax(0, 1fr) clamp(302px, 49vw, 364px);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  min-height: 238px;
+}
+.layout-bottom .composer { overflow-y: auto; min-height: 0; }
+.layout-bottom .composer .comment-input { min-height: 46px; }
+.layout-side .review-pane { overflow-y: auto; }
+.layout-side .comment-list { min-height: 100px; }
+.layout-bottom .comment-list { min-width: 0; }
+.review-header, .card-top { flex-wrap: wrap; gap: 6px; }
+.card-text { overflow-wrap: anywhere; }
+.player-pane { container-type: inline-size; }
+@container (max-width: 750px) {
+  .controls-dock { padding: 2px 8px 7px; }
+  .transport-row { gap: 5px; }
+  .transport-left, .transport-right { gap: 4px; }
+  .ctrl-btn, .ctrl-select { padding-inline: 5px; }
+  .volume-slider { width: 55px; }
+  .draw-tool-btn span { display: none; }
+  .draw-tool-btn, .draw-act-btn { padding-inline: 5px; }
+}
+@container (max-width: 640px) {
+  #btnAnnotateMode span { display: none; }
+  .timecode-box { padding-inline: 5px; gap: 4px; }
+  .volume-slider { width: 42px; }
+  .draw-toolbar { gap: 4px; }
+}
+@container (max-width: 485px) {
+  .draw-toolbar { border-radius: 10px; }
+  .transport-left, .transport-right { width: 100%; justify-content: center; flex-wrap: wrap; }
+  .draw-divider { display: none; }
+  .draw-tool-btn { padding-inline: 3px; }
+}
+@media (max-width: 1220px) {
+  .topbar .meta-pill { display: none; }
+}
+@media (max-width: 990px) {
+  .topbar-right :is(#btnClearAll,#btnToggleLayout,#btnReloadVideo) span { display: none; }
+}
+@media (max-width: 739px) {
+  #btnToggleLayout { display: none; }
+  .review-header, .comment-list, .composer, .export-bar { padding: 7px 8px; }
+  .filter-tab, .tag-chip, .scope-btn { padding-inline: 5px; }
+  .tag-chips, .composer, .export-bar { gap: 5px; }
+  .tag-chip { flex: 1; white-space: nowrap; }
+  .composer-hint { font-size: 10px; }
+  .composer-actions .btn-secondary { padding-inline: 8px; }
+  .draft-visual-badges:empty { display: none; }
+  .card-badges { flex-wrap: wrap; }
+}
+@media (max-width: 555px) {
+  .topbar .update-badge { display: none; }
+  .layout-bottom .review-pane {
+    height: clamp(300px, 49vh, 420px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(65px, 1fr) auto auto;
+    overflow-y: auto;
+  }
+  .layout-bottom .comment-list { grid-area: 3 / 1; }
+  .layout-bottom .composer { grid-area: 4 / 1; border-top: 1px solid var(--border-subtle); }
+  .layout-bottom .export-bar { grid-area: 5 / 1; }
+  .layout-bottom .composer .comment-input { flex: none; height: 46px; padding: 4px 8px; }
+  .review-header, .composer, .export-bar { padding-block: 5px; }
+  .layout-bottom .composer { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .composer-scope-row, .composer-meta, .tag-chips { grid-column: 1 / -1; }
+  .composer-hint { display: none; }
+  .composer-actions .btn-secondary { min-height: 46px; }
+}
+@media (max-height: 640px) {
+  .layout-bottom .review-pane { height: 250px; }
+  .layout-bottom .composer { gap: 4px; padding-block: 5px; }
+  .layout-bottom .export-bar { padding-block: 5px; }
+}

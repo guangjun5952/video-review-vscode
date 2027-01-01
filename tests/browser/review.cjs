@@ -24,7 +24,9 @@ after(async () => {
 
 async function openReview(t) {
   const home = mkdtempSync(join(root, 'profile-'));
-  const server = spawn(process.execPath, [join(__dirname, '../../codex/review.mjs'), clip], {
+  const entry = process.env.WORKBUDDY_REVIEW
+    ? [process.env.WORKBUDDY_REVIEW, '--serve'] : [join(__dirname, '../../codex/review.mjs')];
+  const server = spawn(process.execPath, [...entry, clip], {
     env: { ...process.env, HOME: home }, stdio: ['ignore','pipe','inherit'],
   });
   t.after(() => server.kill());
