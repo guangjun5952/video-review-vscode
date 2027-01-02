@@ -14,6 +14,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 HERE = Path(__file__).resolve().parent
 PLUGIN = json.loads((HERE / "plugin.json").read_text(encoding="utf-8"))
 NAME, VERSION = PLUGIN["name"], PLUGIN["version"]
+# The open platform uses a global namespace, separate from local plugin IDs.
+MARKET_NAME = "guangjun-video-review"
 PREFIX = f"{NAME}-workbuddy-{VERSION}"
 INSTALLER = "安装到 WorkBuddy.command"
 
@@ -56,6 +58,7 @@ def standalone(skill):
     header, body = instructions.read_text(encoding="utf-8").split("\n---\n", 1)
     if f"\nname: {NAME}\n" not in header or "\ndescription: " not in header:
         raise ValueError("Check the skill frontmatter")
+    header = header.replace(f"\nname: {NAME}\n", f"\nname: {MARKET_NAME}\n", 1)
     requirements = ("适用于 macOS 桌面端，使用本机或 WorkBuddy 内置的 Node.js 20 及以上版本。"
                     "仅在需要兼容预览时使用 FFmpeg。请勿在云端或远程环境启动本机审片。")
     instructions.write_text(header + "\n" + "\n".join(fields) + "\n---\n\n" + requirements + "\n" + body,
@@ -65,8 +68,22 @@ def standalone(skill):
     manifest = "const version = JSON.parse(fs.readFileSync(new URL('../../../.codebuddy-plugin/plugin.json', import.meta.url))).version;"
     if js.count(manifest) != 1:
         raise ValueError("Check the standalone skill's version source")
+    # The marketplace accepts only <skill>/<folder>/<file>. Keep the server's
+    # asset allowlist intact and move its static files up next to the scripts.
+    web = server.parent / "web"
+    if js.count("new URL('./web/' +") != 1:
+        raise ValueError("Check the standalone skill's static asset path")
+    for asset in web.iterdir():
+        target = server.parent / asset.name
+        if not asset.is_file() or target.exists():
+            raise ValueError(f"Unexpected skill asset: {asset.name}")
+        asset.rename(target)
+    web.rmdir()
+    js = js.replace("new URL('./web/' +", "new URL('./' +")
     server.write_text(js.replace(manifest, "const version = " + quote(VERSION) + ";"), encoding="utf-8")
     shutil.copyfile(HERE.parent / "LICENSE", skill / "LICENSE")
+    if any(len(f.relative_to(skill).parts) > 2 for f in skill.rglob("*")):
+        raise ValueError("WorkBuddy skills allow only one subdirectory level")
 
 
 def package(out):
@@ -80,7 +97,7 @@ def package(out):
         archive(stage, out / f"{PREFIX}-mac.zip", f"审片精灵 WorkBuddy {VERSION}/")
         skill = plugin / "skills" / NAME
         standalone(skill)
-        archive(skill, out / f"{PREFIX}-skill.zip", NAME + "/")
+        archive(skill, out / f"{PREFIX}-skill.zip", MARKET_NAME + "/")
 
 
 if __name__ == "__main__":
